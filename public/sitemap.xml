@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Reference sitemap for SUKUNA AI.
+  Streamlit Community Cloud serves a single-page application; logical pages
+  (Journal Finder, Privacy, etc.) are not separate URLs. This file lists the
+  single canonical URL and is provided as a reference artifact. Host it at
+  /sitemap.xml if you deploy behind a static host that serves public/ files.
+  See documentation/SEO_LIMITATIONS.md.
+-->
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url>
+    <loc>https://sukuna-ai.streamlit.app/</loc>
+    <changefreq>weekly</changefreq>
+    <priority>1.0</priority>
+  </url>
+</urlset>

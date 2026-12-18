@@ -8,6 +8,7 @@ import logging
 import os
 import sys
 import re
+import html
 import streamlit as st
 from pathlib import Path
 import base64
@@ -194,6 +195,30 @@ def truncate_text(text: str, max_chars: int = 200) -> str:
     return text[:max_chars] + "..."
 
 
+def html_escape(value: Any) -> str:
+    """Escape a value for safe interpolation into HTML rendered with
+    unsafe_allow_html=True. Returns empty string for None.
+    """
+    if value is None:
+        return ""
+    return html.escape(str(value), quote=True)
+
+
+def safe_href(value: Any) -> str:
+    """Return a URL safe to place in an href attribute.
+    Blocks javascript:/data: schemes which are the main XSS vectors in links.
+    """
+    if not value:
+        return ""
+    text = str(value).strip()
+    if not text:
+        return ""
+    lowered = text.lower()
+    if lowered.startswith("javascript:") or lowered.startswith("data:"):
+        return ""
+    return html.escape(text, quote=True)
+
+
 def display_journal_card(
     result: RecommendationResult,
     show_similarity: bool = True,
@@ -214,6 +239,13 @@ def display_journal_card(
 
     # Truncate description
     desc_truncated = truncate_text(result.description, 150)
+    # Sanitize user/external-controlled fields before HTML interpolation
+    s_title = html_escape(result.journal_title)
+    s_desc = html_escape(desc_truncated)
+    s_publisher = html_escape(result.publisher) if result.publisher else "N/A"
+    s_issn = html_escape(result.issn) if result.issn else "N/A"
+    s_subjects = html_escape(format_subjects(result.subjects))
+    s_website = safe_href(result.website)
 
     st.markdown(f"""
     <div style="
@@ -234,7 +266,7 @@ def display_journal_card(
                     margin: 0 0 0.5rem 0;
                     min-height: 2.5rem;
                 ">
-                    {result.journal_title}
+                    {s_title}
                 </h4>
                 <p style="
                     color: {THEME['text_muted']};
@@ -242,7 +274,7 @@ def display_journal_card(
                     margin: 0;
                     line-height: 1.4;
                 ">
-                    {desc_truncated}
+                    {s_desc}
                 </p>
             </div>
             <div style="
@@ -264,14 +296,11 @@ def display_journal_card(
             font-size: 0.8rem;
         ">
             <span style="color: {THEME['text_secondary']};">Publisher:</span>
-            <span style="color: {THEME['text_primary']}; font-weight: 500;">{
-                result.publisher or "N/A"}</span><br>
+            <span style="color: {THEME['text_primary']}; font-weight: 500;">{s_publisher}</span><br>
             <span style="color: {THEME['text_secondary']};">ISSN:</span>
-            <span style="color: {THEME['text_primary']};">{
-                result.issn or "N/A"}</span><br>
+            <span style="color: {THEME['text_primary']};">{s_issn}</span><br>
             <span style="color: {THEME['text_secondary']};">Subjects:</span>
-            <span style="color: {THEME['text_primary']};">{
-                format_subjects(result.subjects)}</span>
+            <span style="color: {THEME['text_primary']};">{s_subjects}</span>
         </div>
 
         {f"""
@@ -281,12 +310,12 @@ def display_journal_card(
             border-top: 1px solid {THEME['border']};
             font-size: 0.75rem;
         ">
-            <a href="{result.website}" target="_blank" style="
+            <a href="{s_website}" target="_blank" style="
                 color: {THEME['primary']};
                 text-decoration: underline;
                 font-size: 0.75rem;
             ">Website</a>
-        """ if show_website and result.website else ""}
+        """ if show_website and s_website else ""}
 
         {f"""
         <div style="

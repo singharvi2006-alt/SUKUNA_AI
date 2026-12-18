@@ -29,6 +29,16 @@ from src.dataset_loader import (
 from src.recommender import TFIDFRecommender, RecommendationConfig
 from src.services.journal_service import JournalService, get_journal_service
 from src.services.history_service import HistoryService, get_history_service
+from src.services.api_integration_service import (
+    APIIntegrationService,
+    ExternalJournalResult,
+)
+from src.pdf_processor import (
+    process_uploaded_pdf,
+    build_recommendation_query,
+    PDFValidationResult,
+    PaperMetadata,
+)
 from src.utils import (
     init_session_state, add_to_history, clear_history,
     get_history_entries, display_dataset_stats, display_journal_card,
@@ -36,11 +46,15 @@ from src.utils import (
     export_results_csv, get_theme_colors, truncate_text,
     format_time_ago,
 )
+from src.seo import seo_bootstrap_html
+from src.services.analytics_service import track_page_view, track_event
 
 # Page configuration
+# Note: page_icon points to a real favicon file; the emoji APP_ICON is still
+# used in the sidebar brand mark for visual continuity.
 st.set_page_config(
     page_title=APP_TITLE,
-    page_icon=APP_ICON,
+    page_icon="assets/images/favicon.png",
     layout="wide",
     initial_sidebar_state="expanded",
 )
@@ -112,6 +126,74 @@ st.markdown(f"""
     section[data-testid="stSidebar"] .stButton > button:hover {{
         background: var(--primary-light);
         color: var(--bg-tertiary);
+    }}
+
+    /* ===== Focus indicators for keyboard navigation ===== */
+    a:focus-visible,
+    button:focus-visible,
+    input:focus-visible,
+    textarea:focus-visible,
+    select:focus-visible {{
+        outline: 2px solid var(--primary-light);
+        outline-offset: 2px;
+        background: var(--bg-tertiary);
+    }}
+
+    /* ===== Skip to content link ===== */
+    #skip-to-content-link:focus-visible {{
+        position: fixed;
+        left: 20px;
+        top: 20px;
+        width: auto;
+        padding: 0.5rem 1rem;
+        background: var(--primary);
+        color: var(--bg-tertiary);
+        z-index: 1000;
+        border-radius: 8px;
+        font-size: 1rem;
+    }}
+
+    /* ===== Input and textarea focus states ===== */
+    .stTextInput > div > div > input:focus-visible {{
+        border-color: var(--primary-light);
+        box-shadow: 0 0 0 3px rgba(9, 45, 59, 0.15);
+    }}
+
+    .stTextArea > div > div > textarea:focus-visible {{
+        border-color: var(--primary-light);
+        box-shadow: 0 0 0 3px rgba(9, 45, 59, 0.15);
+    }}
+
+    .stSelectbox > div > div:focus-visible {{
+        border-color: var(--primary-light);
+        box-shadow: 0 0 0 3px rgba(9, 45, 59, 0.15);
+    }}
+
+    /* ===== Button focus states ===== */
+    .stButton > button:focus-visible {{
+        outline: 2px solid var(--primary-light);
+        outline-offset: 2px;
+    }}
+
+    /* ===== Checkbox/radio focus states ===== */
+    .stCheckbox > label:focus-visible,
+    .stRadio > label:focus-visible {{
+        outline: 2px solid var(--primary-light);
+        outline-offset: 2px;
+    }}
+
+    /* ===== Tab focus states ===== */
+    .stTabs [data-baseweb="tab-list"] button:focus-visible {{
+        background: var(--bg-tertiary);
+        color: var(--primary);
+        border-bottom: 2px solid var(--primary);
+    }}
+
+    /* ===== Success/error/warning messages focus ===== */
+    .stSuccess:focus-within,
+    .stError:focus-within,
+    .stWarning:focus-within {{
+        padding: 0.5rem;
     }}
 
     /* Sidebar brand header */
@@ -516,9 +598,55 @@ def main():
         unsafe_allow_html=True,
     )
 
+    # Skip to content link - visible when focused
+    st.markdown("""
+    <a href="javascript:void(0)" id="skip-to-content-link" style="
+        position: fixed;
+        left: -999px;
+        top: auto;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        padding: 0;
+        z-index: -1;
+    " aria-label="Skip to main content"></a>
+    <style>
+    #skip-to-content-link:focus {
+        position: fixed;
+        left: 50%;
+        top: 20px;
+        transform: translateX(-50%);
+        width: 280px;
+        padding: 0.5rem 1rem;
+        background: var(--primary);
+        color: var(--bg-tertiary);
+        z-index: 1000;
+        border-radius: 8px;
+        font-size: 1rem;
+    }
+    #skip-to-content-link:focus-visible {
+        left: 20px;
+        top: 20px;
+        width: auto;
+    }
+    </style>
+    """, unsafe_allow_html=True)
+
+    # SEO: inject meta description, Open Graph / Twitter Card tags and a
+    # per-page document.title update. Uses the persisted navigation value so
+    # the tab title reflects the active logical page on every rerun.
+    _seo_active_page = st.session_state.get("main_navigation", "Home")
+    st.markdown(seo_bootstrap_html(_seo_active_page), unsafe_allow_html=True)
+
+    # Consent banner
+    if not st.session_state.get("consent_given"):
+        show_consent_banner()
+
+    # Sidebar navigation pages
     page = st.sidebar.radio(
         "Navigation",
-        ["Home", "Journal Finder", "Search History", "About"],
+        ["Home", "Journal Finder", "Research Paper Upload", "Search History", "About",
+         "Privacy", "Terms", "Cookies"],
         label_visibility="collapsed",
         key="main_navigation",
     )
@@ -551,17 +679,36 @@ def main():
         show_search_history()
     elif page == "About":
         show_about_page()
+    elif page == "Research Paper Upload":
+        show_research_paper_upload(journal_df)
+    elif page == "Privacy":
+        show_privacy_page()
+    elif page == "Terms":
+        show_terms_page()
+    elif page == "Cookies":
+        show_cookie_page()
+
+    # Privacy-conscious, consent-gated analytics (no PII, local only).
+    # No-op when the user has not consented or has declined analytics.
+    try:
+        track_page_view(page, st.session_state)
+    except Exception:
+        pass
 
     # Footer
     st.markdown("---")
     st.markdown(
-        f"""
+        """
         <div class="footer">
             <div class="footer-links">
                 <a href="#" onclick="window.location.reload(); return false;">Home</a>
                 <a href="#" onclick="window.location.reload(); return false;">Journal Finder</a>
                 <a href="#" onclick="window.location.reload(); return false;">Search History</a>
+                <a href="#" onclick="window.location.reload(); return false;">Research Paper Upload</a>
                 <a href="#" onclick="window.location.reload(); return false;">About</a>
+                <a href="#" onclick="window.location.reload(); return false;">Privacy</a>
+                <a href="#" onclick="window.location.reload(); return false;">Terms</a>
+                <a href="#" onclick="window.location.reload(); return false;">Cookies</a>
             </div>
             <div>
                 &copy; 2026 SUKUNA AI. Smart Academic Journal Recommendation System.
@@ -572,6 +719,67 @@ def main():
         """,
         unsafe_allow_html=True,
     )
+
+
+def show_consent_banner():
+    """Display the privacy consent banner."""
+    from pages.privacy import show_privacy_page
+    from pages.terms import show_terms_page
+    from pages.cookie import show_cookie_page
+
+    st.markdown(
+        """
+        <div style="
+            background: var(--bg-secondary);
+            border: 1px solid var(--border);
+            border-radius: 12px;
+            padding: 1.25rem;
+            margin-bottom: 1.5rem;
+        ">
+            <div style="font-weight: 600; color: var(--text-primary); margin-bottom: 0.5rem;">
+                🍪 Privacy & Consent
+            </div>
+            <p style="color: var(--text-secondary); font-size: 0.9rem; line-height: 1.5; margin: 0 0 1rem 0;">
+                SUKUNA AI stores your search history locally on your device (SQLite).
+                We do not collect personal data or use tracking cookies.
+                Learn more in our <a href="#" style="color: var(--primary);">Privacy Policy</a>,
+                <a href="#" style="color: var(--primary);">Terms of Service</a>, and
+                <a href="#" style="color: var(--primary);">Cookie Policy</a>.
+            </p>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+
+    col1, col2 = st.columns(2)
+    with col1:
+        if st.button("Accept & Continue", use_container_width=True, key="consent_accept"):
+            st.session_state.consent_given = True
+            st.rerun()
+    with col2:
+        if st.button("Decline (local mode only)", use_container_width=True, key="consent_decline"):
+            st.session_state.consent_given = True
+            st.session_state.analytics_consent = False
+            st.info("Analytics declined. You can still use all local features.")
+            st.rerun()
+
+
+def show_privacy_page():
+    """Show the privacy policy page."""
+    from pages.privacy import show_privacy_page as _show
+    _show()
+
+
+def show_terms_page():
+    """Show the terms of service page."""
+    from pages.terms import show_terms_page as _show
+    _show()
+
+
+def show_cookie_page():
+    """Show the cookie policy page."""
+    from pages.cookie import show_cookie_page as _show
+    _show()
 
 
 def load_journal_data() -> Optional[pd.DataFrame]:
@@ -810,6 +1018,14 @@ def show_journal_finder(journal_df: Optional[pd.DataFrame]):
         )
 
         st.markdown("---")
+        use_external = st.checkbox(
+            "Augment with external sources",
+            value=False,
+            help="Also search OpenAlex and Crossref for journal metadata. "
+                 "Results are labelled by source and deduplicated by ISSN.",
+            key="use_external_sources",
+        )
+
         st.caption(f"Dataset: {len(journal_df):,} journals available")
 
     # Find journals button
@@ -854,26 +1070,60 @@ def show_journal_finder(journal_df: Optional[pd.DataFrame]):
                         normalized_df, query_dict["subjects"]
                     )
 
-                # Generate recommendations
-                results = recommender.recommend(
-                    normalized_df,
-                    title=query_dict["title"],
-                    abstract=query_dict["abstract"],
-                    keywords=query_dict["keywords"],
-                    subjects=query_dict["subjects"],
-                    config=RecommendationConfig(
-                        n_recommendations=n_recommendations,
-                        similarity_threshold=MIN_SIMILARITY_THRESHOLD,
-                    ),
-                )
+                if normalized_df.empty:
+                    st.warning(
+                        "No journals available for the selected subjects."
+                    )
+                    results = []
+                else:
+                    # Fit the recommender on the exact dataframe that is
+                    # being searched (indices must stay aligned)
+                    recommender.fit(normalized_df)
+
+                    # Generate recommendations
+                    results = recommender.recommend(
+                        normalized_df,
+                        title=query_dict["title"],
+                        abstract=query_dict["abstract"],
+                        keywords=query_dict["keywords"],
+                        subjects=query_dict["subjects"],
+                        config=RecommendationConfig(
+                            n_recommendations=n_recommendations,
+                            similarity_threshold=MIN_SIMILARITY_THRESHOLD,
+                        ),
+                    )
 
                 # Add to history
                 add_to_history(query_dict, results)
+
+                # Consent-gated analytics (no-op without consent, no PII).
+                track_event("journal_search", "Journal Finder", st.session_state)
 
                 # Store results in session state
                 st.session_state.current_results = results
                 st.session_state.current_query = query_dict
                 st.session_state.recommender_fitted = True
+
+                # Optional external-source augmentation (OpenAlex + Crossref)
+                st.session_state.current_external_results = []
+                if use_external:
+                    ext_query = " ".join(
+                        p for p in [
+                            research_title, research_abstract,
+                            ", ".join(query_dict["keywords"] or []),
+                        ] if p and p.strip()
+                    ).strip()
+                    if ext_query:
+                        try:
+                            svc = APIIntegrationService()
+                            external = svc.search_external(
+                                ext_query, per_page=min(n_recommendations, 20),
+                            )
+                            st.session_state.current_external_results = external
+                        except Exception as e:
+                            st.session_state.external_error = str(e)
+                            logger = __import__("logging").getLogger(__name__)
+                            logger.warning("External source search failed: %s", e)
 
             except Exception as e:
                 st.error(f"Error generating recommendations: {str(e)}")
@@ -946,6 +1196,140 @@ def show_journal_finder(journal_df: Optional[pd.DataFrame]):
                         if v
                     )
                 )
+
+    # External source augmentation (OpenAlex + Crossref)
+    external_results = st.session_state.get("current_external_results") or []
+    if external_results:
+        st.markdown('<hr class="section-divider">', unsafe_allow_html=True)
+        st.subheader(f"External Sources ({len(external_results)})")
+        st.caption(
+            "Journals matched from OpenAlex and Crossref, deduplicated by ISSN. "
+            "Source labels indicate the data provider; similarity scores are not "
+            "computed for external entries (no fabricated metrics)."
+        )
+        for i, ext in enumerate(external_results, start=1):
+            display_external_journal_card(ext, rank=i)
+
+    if st.session_state.get("external_error"):
+        st.warning(
+            "External sources were requested but returned no results. "
+            "This can happen when the APIs are rate-limited or unavailable. "
+            f"Detail: {st.session_state['external_error']}"
+        )
+
+
+def display_external_journal_card(
+    result: ExternalJournalResult,
+    rank: int = 0,
+) -> None:
+    """Render an external (OpenAlex/Crossref) journal result as a card.
+
+    Sanitizes all external fields before HTML interpolation and shows the
+    source attribution label. No similarity score is shown for external
+    entries because no local similarity is computed (no fabricated metrics).
+    """
+    from src.utils import html_escape, safe_href
+
+    s_title = html_escape(result.title)
+    s_desc = html_escape(truncate_text(result.description, 150)) if result.description else "N/A"
+    s_publisher = html_escape(result.publisher) if result.publisher else "N/A"
+    s_issn = html_escape(result.issn) if result.issn else "N/A"
+    s_subjects = html_escape(format_subjects(result.subjects))
+    s_website = safe_href(result.website)
+    s_source = html_escape(result.source)
+
+    theme = get_theme_colors()
+    website_block = (
+        f"""
+        <div style="
+            margin-top: 0.5rem;
+            padding-top: 0.5rem;
+            border-top: 1px solid {theme['border']};
+            font-size: 0.75rem;
+        ">
+            <a href="{s_website}" target="_blank" rel="noopener" style="
+                color: {theme['primary']};
+                text-decoration: underline;
+                font-size: 0.75rem;
+            ">Website</a>
+        </div>
+        """
+        if s_website
+        else ""
+    )
+
+    oa_label = "Open Access" if result.open_access else "Subscription" if result.open_access is False else "Access unknown"
+    oa_color = theme["primary"] if result.open_access else theme["text_secondary"]
+
+    st.markdown(f"""
+    <div style="
+        background: {theme['surface']};
+        border: 1px solid {theme['border']};
+        border-radius: 8px;
+        padding: 1rem;
+        margin: 0.5rem 0;
+        transition: all 0.2s ease;
+    ">
+        <div style="display: flex; justify-content: space-between; align-items: start;">
+            <div>
+                <h4 style="
+                    color: {theme['text_primary']};
+                    font-size: 1rem;
+                    font-weight: 600;
+                    margin: 0 0 0.5rem 0;
+                ">
+                    {s_title}
+                </h4>
+                <p style="
+                    color: {theme['text_muted']};
+                    font-size: 0.85rem;
+                    margin: 0;
+                    line-height: 1.4;
+                ">
+                    {s_desc}
+                </p>
+            </div>
+            <div style="
+                text-align: right;
+                width: 110px;
+                min-height: 2.5rem;
+                display: flex;
+                flex-direction: column;
+                justify-content: center;
+            ">
+                <span style="
+                    color: {theme['primary']};
+                    font-size: 0.75rem;
+                    font-weight: 700;
+                    text-transform: uppercase;
+                    letter-spacing: 0.05em;
+                ">Source: {s_source}</span>
+            </div>
+        </div>
+
+        <div style="
+            margin-top: 0.5rem;
+            padding-top: 0.5rem;
+            border-top: 1px solid {theme['border']};
+            font-size: 0.8rem;
+        ">
+            <span style="color: {theme['text_secondary']};">Publisher:</span>
+            <span style="color: {theme['text_primary']}; font-weight: 500;">{s_publisher}</span><br>
+            <span style="color: {theme['text_secondary']};">ISSN:</span>
+            <span style="color: {theme['text_primary']};">{s_issn}</span><br>
+            <span style="color: {theme['text_secondary']};">Subjects:</span>
+            <span style="color: {theme['text_primary']};">{s_subjects}</span>
+        </div>
+
+        {website_block}
+
+        <div style="margin-top: 0.5rem; font-size: 0.75rem;">
+            <span style="color: {oa_color};">
+                {oa_label}
+            </span>
+        </div>
+    </div>
+    """, unsafe_allow_html=True)
 
 
 def show_search_history():
@@ -1024,6 +1408,334 @@ def show_search_history():
                 if st.button("Delete", key=f"del-{entry['id']}", use_container_width=True):
                     history_service.delete_entry(entry['id'])
                     st.rerun()
+
+
+def show_research_paper_upload(journal_df: Optional[pd.DataFrame]):
+    """Display the research paper upload page.
+
+    Workflow:
+      1. User uploads a PDF research paper.
+      2. PDF is validated (extension, magic bytes, size, page count).
+      3. Text is extracted (pypdf primary, PyMuPDF fallback).
+      4. Metadata (title, abstract, keywords, ISSN) is extracted heuristically.
+      5. User reviews/edits the extracted metadata.
+      6. User clicks "Get Recommendations" to feed the metadata into the
+         TF-IDF recommendation engine and view matching DOAJ journals.
+    """
+    st.title("Research Paper Upload")
+    st.caption(
+        "Upload a research paper PDF to extract its metadata and get "
+        "journal recommendations from the DOAJ corpus."
+    )
+
+    if journal_df is None or journal_df.empty:
+        st.error("No journal dataset available. Please load the DOAJ dataset first.")
+        st.markdown(
+            "Download the DOAJ journal CSV from https://doaj.org/csv and place it in "
+            "the `data/` directory."
+        )
+        return
+
+    # Initialize upload workflow state
+    if "upload_step" not in st.session_state:
+        st.session_state.upload_step = "idle"  # idle -> validating -> extracted -> reviewed -> recommended
+    if "uploaded_file_name" not in st.session_state:
+        st.session_state.uploaded_file_name = None
+    if "upload_validation" not in st.session_state:
+        st.session_state.upload_validation = None
+    if "upload_text" not in st.session_state:
+        st.session_state.upload_text = None
+    if "upload_metadata" not in st.session_state:
+        st.session_state.upload_metadata = None
+    if "upload_recommendations" not in st.session_state:
+        st.session_state.upload_recommendations = None
+    if "upload_query" not in st.session_state:
+        st.session_state.upload_query = None
+
+    # ---------- Step 1: File upload ----------
+    st.subheader("1. Upload Your Research Paper")
+    uploaded_file = st.file_uploader(
+        "Choose a PDF file",
+        type=["pdf"],
+        help="Upload a research paper PDF (max 25 MB, up to 200 pages). "
+             "Text-based PDFs work best; scanned/image PDFs may not extract text.",
+        key="research_paper_uploader",
+    )
+
+    reset_upload = False
+    if uploaded_file is None:
+        if st.session_state.uploaded_file_name is not None:
+            reset_upload = True
+        st.session_state.upload_step = "idle"
+        st.session_state.uploaded_file_name = None
+        st.session_state.upload_validation = None
+        st.session_state.upload_text = None
+        st.session_state.upload_metadata = None
+        st.session_state.upload_recommendations = None
+        st.session_state.upload_query = None
+    elif uploaded_file.name != st.session_state.uploaded_file_name:
+        reset_upload = True
+        st.session_state.upload_step = "idle"
+        st.session_state.uploaded_file_name = uploaded_file.name
+        st.session_state.upload_validation = None
+        st.session_state.upload_text = None
+        st.session_state.upload_metadata = None
+        st.session_state.upload_recommendations = None
+        st.session_state.upload_query = None
+
+    if reset_upload:
+        st.rerun()
+
+    if uploaded_file is None:
+        st.info("Please upload a PDF research paper to begin.")
+        return
+
+    # ---------- Step 2: Validate ----------
+    if st.session_state.upload_step == "idle":
+        if st.button("Validate & Extract PDF", type="primary", use_container_width=True, key="btn_validate"):
+            with st.spinner("Validating and extracting text from PDF..."):
+                validation = validate_pdf(uploaded_file, uploaded_file.name)
+                st.session_state.upload_validation = validation
+
+                if validation.is_valid:
+                    text, notes = extract_text_from_pdf(uploaded_file, uploaded_file.name)
+                    st.session_state.upload_text = text
+
+                    if text:
+                        metadata = extract_metadata(text, uploaded_file.name)
+                        st.session_state.upload_metadata = metadata
+                        st.session_state.upload_step = "extracted"
+                    else:
+                        st.session_state.upload_metadata = PaperMetadata(source="uploaded_pdf")
+                        st.session_state.upload_metadata.extraction_notes = [
+                            "No extractable text found. The PDF may be scanned/image-based."
+                        ]
+                        st.session_state.upload_step = "validated"
+                else:
+                    st.session_state.upload_step = "invalid"
+
+            st.rerun()
+
+    # Show validation errors if invalid
+    if st.session_state.upload_step == "invalid":
+        validation = st.session_state.upload_validation
+        st.error("PDF validation failed. Please fix the following issues:")
+        for err in validation.errors:
+            st.error(f"• {err}")
+        if st.button("Upload a different file", key="btn_reupload"):
+            st.session_state.upload_step = "idle"
+            st.session_state.uploaded_file_name = None
+            st.session_state.upload_validation = None
+            st.rerun()
+        return
+
+    # Show validation result
+    validation = st.session_state.upload_validation
+    if validation:
+        with st.expander("Validation details", expanded=False):
+            st.caption(f"File: {validation.file_name}")
+            st.caption(f"Size: {validation.file_size_bytes / 1024:.1f} KB")
+            st.caption(f"Pages: {validation.page_count}")
+            for w in validation.warnings:
+                st.warning(w)
+
+    # ---------- Step 3: Metadata review ----------
+    if st.session_state.upload_step in ("validated", "extracted", "reviewed"):
+        st.subheader("2. Review & Edit Extracted Metadata")
+        st.caption(
+            "Metadata is extracted heuristically from the PDF text. Review and edit "
+            "the fields below before generating recommendations."
+        )
+
+        metadata = st.session_state.upload_metadata or PaperMetadata(source="uploaded_pdf")
+
+        edit_title = st.text_input(
+            "Paper Title",
+            value=metadata.title or "",
+            help="Edit the extracted title if needed.",
+            key="edit_title",
+        )
+        edit_abstract = st.text_area(
+            "Abstract",
+            value=metadata.abstract or "",
+            height=150,
+            help="Edit the extracted abstract if needed.",
+            key="edit_abstract",
+        )
+        edit_keywords = st.text_input(
+            "Keywords (comma-separated)",
+            value=", ".join(metadata.keywords) if metadata.keywords else "",
+            help="Edit or add keywords separated by commas.",
+            key="edit_keywords",
+        )
+        edit_issns = st.text_input(
+            "ISSN (comma-separated, optional)",
+            value=", ".join(metadata.issns) if metadata.issns else "",
+            help="ISSNs found in the paper, if any.",
+            key="edit_issns",
+        )
+
+        # Extraction notes
+        if metadata.extraction_notes:
+            with st.expander("Extraction notes", expanded=False):
+                for note in metadata.extraction_notes:
+                    st.caption(f"• {note}")
+
+        # Text preview
+        if st.session_state.upload_text:
+            with st.expander("Extracted text preview (first 1000 chars)", expanded=False):
+                st.text(st.session_state.upload_text[:1000])
+
+        col_btn1, col_btn2 = st.columns(2)
+        with col_btn1:
+            if st.button("Get Journal Recommendations", type="primary", use_container_width=True, key="btn_recommend"):
+                # Build updated metadata from form
+                keywords_list = (
+                    [k.strip() for k in edit_keywords.split(",") if k.strip()]
+                    if edit_keywords else None
+                )
+                issns_list = (
+                    [i.strip() for i in edit_issns.split(",") if i.strip()]
+                    if edit_issns else None
+                )
+
+                updated_metadata = PaperMetadata(
+                    title=edit_title.strip() or None,
+                    abstract=edit_abstract.strip() or None,
+                    keywords=keywords_list,
+                    issns=issns_list,
+                    source="uploaded_pdf",
+                    confidence=metadata.confidence,
+                )
+                st.session_state.upload_metadata = updated_metadata
+                st.session_state.upload_step = "reviewed"
+
+                # Generate recommendations
+                with st.spinner("Finding relevant journals for your paper..."):
+                    try:
+                        recommender = TFIDFRecommender()
+                        service = get_journal_service()
+                        normalized_df = service.normalize_for_recommendation(journal_df)
+
+                        query_dict = build_recommendation_query(updated_metadata)
+                        st.session_state.upload_query = query_dict
+
+                        if normalized_df.empty:
+                            st.warning("No journals available in the dataset.")
+                            results = []
+                        else:
+                            # Fit the recommender on the exact dataframe that is
+                            # being searched (indices must stay aligned)
+                            recommender.fit(normalized_df)
+
+                            results = recommender.recommend(
+                                normalized_df,
+                                title=query_dict["title"],
+                                abstract=query_dict["abstract"],
+                                keywords=query_dict["keywords"],
+                                subjects=None,
+                                config=RecommendationConfig(
+                                    n_recommendations=10,
+                                    similarity_threshold=MIN_SIMILARITY_THRESHOLD,
+                                ),
+                            )
+
+                        st.session_state.upload_recommendations = results
+
+                        # Add to history
+                        add_to_history(query_dict, results)
+
+                        st.session_state.upload_step = "recommended"
+                    except Exception as e:
+                        st.error(f"Error generating recommendations: {str(e)}")
+                        return
+
+                st.rerun()
+
+        with col_btn2:
+            if st.button("Start Over", key="btn_start_over"):
+                st.session_state.upload_step = "idle"
+                st.session_state.uploaded_file_name = None
+                st.session_state.upload_validation = None
+                st.session_state.upload_text = None
+                st.session_state.upload_metadata = None
+                st.session_state.upload_recommendations = None
+                st.session_state.upload_query = None
+                st.rerun()
+
+    # ---------- Step 4: Results ----------
+    if st.session_state.upload_step == "recommended":
+        st.subheader("3. Recommended Journals")
+        results = st.session_state.upload_recommendations or []
+        meaningful_results = [r for r in results if r.journal_title != "No Match"]
+
+        if meaningful_results:
+            st.markdown(
+                f"Based on your uploaded paper, here are the top "
+                f"{len(meaningful_results)} matching journals from DOAJ:"
+            )
+            st.markdown('<hr class="section-divider">', unsafe_allow_html=True)
+
+            for result in meaningful_results:
+                display_journal_card(result)
+
+            padding_results = [r for r in results if r.journal_title == "No Match"]
+            if padding_results:
+                st.info(padding_results[0].description)
+
+            # Export section
+            st.markdown('<hr class="section-divider">', unsafe_allow_html=True)
+            col_exp1, col_exp2 = st.columns(2)
+            with col_exp1:
+                csv_data = export_results_csv(meaningful_results)
+                st.download_button(
+                    label="Download Recommendations CSV",
+                    data=csv_data,
+                    file_name="sukuna_ai_paper_recommendations.csv",
+                    mime="text/csv",
+                    use_container_width=True,
+                    key="dl_upload_csv",
+                )
+            with col_exp2:
+                import json
+                json_data = json.dumps([
+                    {
+                        "rank": r.rank,
+                        "journal_title": r.journal_title,
+                        "issn": r.issn,
+                        "publisher": r.publisher,
+                        "subjects": r.subjects,
+                        "similarity_score": r.similarity_score,
+                        "open_access": r.open_access,
+                        "description": r.description,
+                        "website": r.website,
+                    }
+                    for r in meaningful_results
+                ], indent=2)
+                st.download_button(
+                    label="Download Recommendations JSON",
+                    data=json_data,
+                    file_name="sukuna_ai_paper_recommendations.json",
+                    mime="application/json",
+                    use_container_width=True,
+                    key="dl_upload_json",
+                )
+        else:
+            st.warning("No meaningful matches found. Try editing the metadata or uploading a different paper.")
+            if st.session_state.get("upload_query"):
+                st.caption("Query used: " + " | ".join(
+                    f"{k}: {v}" for k, v in st.session_state.upload_query.items() if v
+                ))
+
+        if st.button("Upload Another Paper", key="btn_upload_another"):
+            st.session_state.upload_step = "idle"
+            st.session_state.uploaded_file_name = None
+            st.session_state.upload_validation = None
+            st.session_state.upload_text = None
+            st.session_state.upload_metadata = None
+            st.session_state.upload_recommendations = None
+            st.session_state.upload_query = None
+            st.rerun()
 
 
 def show_about_page():

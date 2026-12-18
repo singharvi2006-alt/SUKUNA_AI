@@ -1,0 +1,6 @@
+User-agent: *
+# SUKUNA AI is a Streamlit single-page application.
+# It does not serve server-rendered pages or custom 404 routes,
+# so there is no multi-URL crawl surface.
+# See documentation/SEO_LIMITATIONS.md for details.
+Allow: /

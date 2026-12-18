@@ -9,6 +9,17 @@ from pathlib import Path
 from typing import List, Optional
 from dataclasses import dataclass
 
+# Load local .env for development (never prints or exposes secret values).
+# load_dotenv() does NOT override existing environment variables by default, so
+# Streamlit Cloud Secrets (set as real env vars in the dashboard) take precedence
+# over any local .env file. This keeps local development simple while remaining
+# safe for cloud deployment.
+try:
+    from dotenv import load_dotenv
+    load_dotenv()
+except ImportError:  # pragma: no cover - python-dotenv is a declared dependency
+    pass
+
 
 # Base paths
 BASE_DIR = Path(__file__).parent
@@ -109,6 +120,10 @@ THEME = {
 # Database configuration
 DB_PATH = BASE_DIR / "data" / "search_history.db"
 DB_SCHEMA_VERSION = 1
+# Privacy-conscious, consent-gated analytics storage (separate from history
+# so analytics data can be deleted independently and is never mixed with
+# personal search records). No PII is stored.
+ANALYTICS_DB_PATH = BASE_DIR / "data" / "analytics.db"
 
 # Search history configuration
 MAX_HISTORY_ENTRIES = 100
@@ -127,6 +142,28 @@ LOG_FILE = LOGS_DIR / "sukuna_ai.log"
 def get_env(key: str, default: Optional[str] = None) -> Optional[str]:
     """Get environment variable with optional default."""
     return os.environ.get(key, default)
+
+# OpenAlex API configuration
+# API key and email are loaded from the root .env file via os.environ.get.
+# Values are never printed or logged.
+OPENALEX_API_KEY = get_env("OPENALEX_API_KEY")
+OPENALEX_BASE_URL = "https://api.openalex.org"
+OPENALEX_REQUEST_TIMEOUT = 20  # seconds
+OPENALEX_RATE_LIMIT_DELAY = 0.2  # seconds between requests (politeness pool)
+OPENALEX_CACHE_TTL = 3600  # seconds (1 hour)
+
+# Crossref API configuration
+# CROSSREF_EMAIL is used as the mailto parameter for polite API usage.
+# Value is never printed or logged.
+CROSSREF_EMAIL = get_env("CROSSREF_EMAIL")
+CROSSREF_BASE_URL = "https://api.crossref.org"
+CROSSREF_REQUEST_TIMEOUT = 20  # seconds
+CROSSREF_RATE_LIMIT_DELAY = 1.0  # seconds between requests (Crossref is stricter)
+CROSSREF_CACHE_TTL = 3600  # seconds (1 hour)
+
+# General API configuration
+API_MAX_RETRIES = 2
+API_CACHE_DIR = DATA_DIR / "api_cache"
 
 # Ensure directories exist
 for dir_path in [RAW_DATA_DIR, PROCESSED_DATA_DIR, MODELS_DIR, LOGS_DIR,

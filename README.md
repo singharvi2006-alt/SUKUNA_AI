@@ -14,13 +14,18 @@ Ready for [Streamlit Community Cloud](https://streamlit.io/cloud). See **[Deploy
 
 - **Intelligent Journal Matching** — TF-IDF vectorization + cosine similarity matches your research title, abstract, and keywords against the DOAJ journal corpus.
 - **DOAJ Dataset Support** — Loads and processes the official DOAJ CSV export (~26,000+ journals). Column mapping, cleaning, deduplication, and Parquet caching included.
+- **Research Paper Upload** — Upload a PDF research paper (validated: `.pdf` extension, `%PDF-` magic bytes, 25 MB size limit, page cap), automatically extract title, abstract, keywords, and ISSNs, review and edit the extracted metadata, and feed it straight into the recommendation engine.
+- **OpenAlex & Crossref Augmentation** — Optional external journal discovery via the OpenAlex and Crossref APIs (graceful fallback to DOAJ-only if unavailable), with rate limiting, timeouts, TTL caching, ISSN normalization/deduplication, and per-result source attribution. No metrics are fabricated — external results display only what the APIs return.
 - **Flexible Query Input** — Accepts paper title, abstract, keywords, and optional subject filters.
 - **Transparent Scoring** — Every recommendation carries a similarity score (textual relevance only — not acceptance probability or journal quality).
 - **Rich Visualizations** — Similarity distributions, histograms, and subject-area charts (Plotly, light theme compatible).
 - **Search History** — SQLite-backed persistent history with statistics, per-entry details, delete, and re-run.
 - **Export Options** — Download recommendations as CSV or JSON.
-- **Premium UI** — Forest green / antique gold / warm cream academic theme, responsive layout, stat cards, feature grid, attractive empty states and loading indicators.
-- **Four Pages** — Home/Dashboard, Journal Finder, Search History, About (with methodology tabs).
+- **Privacy & Consent** — Legal pages (Privacy Policy, Terms of Service, Cookie Policy) with a consent banner. Search history and analytics stay **local** (SQLite on your machine); nothing personal is sent to a server.
+- **Privacy-Conscious Analytics** — Aggregate, PII-free page-view and feature-usage counters stored in local SQLite, active only after you opt in via the consent banner.
+- **Accessible UI** — Skip-to-content link, keyboard-navigable controls, visible `:focus-visible` focus indicators, ARIA labels, and text labels (never color-only) for all status indicators.
+- **Premium UI** — Deep Ocean & Gold academic theme, responsive layout, stat cards, feature grid, attractive empty states and loading indicators.
+- **Eight Pages** — Home/Dashboard, Journal Finder, Research Paper Upload, Search History, About, Privacy, Terms, Cookies.
 
 ---
 
@@ -86,37 +91,27 @@ The app will be available at `http://localhost:8501` (or the next available port
 
 ---
 
-## Dataset Setup (DOAJ CSV)
+## Dataset Setup (DOAJ)
 
-SUKUNA AI needs the official DOAJ journal metadata CSV to generate recommendations. The ~25 MB CSV is **not** committed to this repository (GitHub file-size limits, data licensing, and repo size considerations).
+SUKUNA AI includes a pre-processed DOAJ journal dataset (23,749 journals) as `data/processed/doaj_journals_processed.parquet`, so the app works out of the box with no download required. The Parquet file is committed to the repository (it is open public data and is ~9.7 MB, under GitHub's file limit).
 
-### Step 1 — Download
+### Option A — Use the bundled dataset (recommended)
 
-Download the official DOAJ CSV from: **https://doaj.org/csv**
-
-Save it to the project's `data/` directory:
-
-```
-SUKUNA_AI/data/doaj_journals.csv
-```
-
-The file name is configurable via `DOAJ_CSV_FILENAME` in `.env` / `.env.example`.
-
-### Step 2 — Run the App
+The processed Parquet is already in the repository. Just run:
 
 ```bash
 streamlit run app.py
 ```
 
-On first run, the app will:
-1. Load the raw CSV from `data/`
-2. Clean, validate, deduplicate, and normalize columns to the internal schema
-3. Save a processed Parquet cache to `data/processed/` for fast subsequent loads
-4. Report processing stats (raw records, cleaned records, duplicates removed, missing values)
+### Option B — Refresh from the official DOAJ CSV
+
+To rebuild the dataset from the latest DOAJ export, download the official CSV from **https://doaj.org/csv**, save it to `data/doaj_journals.csv`, and run the app — it will clean, normalize, and re-cache the Parquet automatically.
+
+The file name is configurable via `DOAJ_CSV_FILENAME` in `.env` / `.env.example`.
 
 ### Missing Dataset Handling
 
-If no CSV is found, the app displays an attractive empty state on the Home page and Journal Finder page with a direct link to doaj.org/csv and setup instructions. It will **not** silently pretend a dataset exists or fabricate recommendations.
+If no dataset (Parquet or CSV) is found, the app displays an attractive empty state on the Home page and Journal Finder page with a direct link to doaj.org/csv and setup instructions. It will **not** silently pretend a dataset exists or fabricate recommendations.
 
 ---
 
@@ -134,21 +129,36 @@ SUKUNA_AI/
 ├── src/
 │   ├── __init__.py
 │   ├── dataset_loader.py      # DOAJ CSV loading, cleaning, Parquet caching
-│   ├── preprocessing.py       # Text preprocessing (NLTK pipeline)
+│   ├── preprocessing.py       # Text preprocessing (NLTK pipeline) + ISSN validation
 │   ├── recommender.py         # TF-IDF + Cosine Similarity engine
+│   ├── pdf_processor.py       # PDF validation, text & metadata extraction
+│   ├── seo.py                 # Per-page SEO bootstrap (title/meta, escaped)
 │   ├── evaluation.py          # Evaluation metrics (Precision@K, Recall@K, MAP)
-│   ├── utils.py               # Shared utilities (theming, formatting, export)
+│   ├── utils.py               # Shared utilities (theming, formatting, export, XSS-safe helpers)
 │   ├── services/
 │   │   ├── __init__.py
 │   │   ├── journal_service.py # Journal business logic & filtering
-│   │   └── history_service.py # SQLite history management
-│   └── components/
-│       ├── __init__.py
-│       ├── sidebar.py         # Sidebar UI components
-│       └── results.py         # Results display components & visualizations
+│   │   ├── history_service.py # SQLite history management (safe deserialization)
+│   │   ├── openalex_service.py # OpenAlex API client (rate limit, cache, dedup)
+│   │   ├── crossref_service.py # Crossref API client (mailto, cache, dedup)
+│   │   └── analytics_service.py # Privacy-conscious local analytics (consent-gated)
+├── pages/
+│   ├── __init__.py
+│   ├── privacy.py             # Privacy Policy page
+│   ├── terms.py               # Terms of Service page
+│   └── cookie.py              # Cookie Policy page
+├── public/
+│   ├── robots.txt             # Reference for host-based deployment (Streamlit SPA limitation)
+│   └── sitemap.xml            # Reference for host-based deployment (Streamlit SPA limitation)
 ├── tests/
 │   ├── __init__.py
-│   ├── unit/test_core.py      # Unit tests (dataset loading, preprocessing, recommender, utils)
+│   ├── unit/test_core.py      # Core unit tests (dataset, preprocessing, recommender, utils)
+│   ├── unit/test_pdf_processor.py # PDF validation & metadata extraction tests
+│   ├── unit/test_openalex_service.py # OpenAlex client tests (mocked HTTP)
+│   ├── unit/test_crossref_service.py  # Crossref client tests (mocked HTTP)
+│   ├── unit/test_analytics.py # Consent-gated local analytics tests
+│   ├── unit/test_accessibility.py     # Static accessibility & SEO-safety checks
+│   ├── unit/test_security.py  # Secrets, SQL/XSS hardening, PDF validation tests
 │   └── integration/test_pipeline.py # Integration tests (end-to-end pipelines)
 ├── data/                      # Data directory (gitignored)
 │   ├── processed/             # Processed Parquet cache (gitignored)
@@ -169,8 +179,16 @@ SUKUNA_AI/
 1. Go to the **Journal Finder** page.
 2. Enter your paper's **title** (required — at least one of title/abstract/keywords is needed).
 3. Optionally add **abstract**, **keywords**, and **subject filter**.
-4. Adjust **number of recommendations** and click **Find Journals**.
-5. Review recommendations with similarity scores, then **Download CSV** or **Download JSON**.
+4. Optionally enable **external sources** (OpenAlex / Crossref) to supplement the local DOAJ corpus — results are labeled with their source and deduplicated by ISSN.
+5. Adjust **number of recommendations** and click **Find Journals**.
+6. Review recommendations with similarity scores, then **Download CSV** or **Download JSON**.
+
+### Research Paper Upload
+1. Go to the **Research Paper Upload** page.
+2. Upload a PDF research paper (max 25 MB, valid PDF header required).
+3. Review and edit the auto-extracted **title, abstract, keywords, and ISSNs** (extraction confidence is displayed).
+4. Click **Get Recommendations** — the extracted text is fed into the TF-IDF recommender against the DOAJ corpus.
+5. Download results as CSV or JSON, or re-run with adjusted metadata.
 
 ### Similarity Scores
 
@@ -206,7 +224,7 @@ pytest tests/integration/
 pytest --cov=src tests/
 ```
 
-Expected result: all tests pass (40 tests).
+Expected result: all tests pass (115 tests across unit and integration suites; external-API tests use mocked HTTP responses — no network calls).
 
 ---
 
@@ -222,6 +240,11 @@ Expected result: all tests pass (40 tests).
 | `DEFAULT_RECOMMENDATIONS` | Default number of recommendations | 5 |
 | `MAX_HISTORY_ENTRIES` | Maximum history entries to keep | 100 |
 | `EVALUATION_K_VALUES` | K values for evaluation metrics | 1,3,5,10 |
+| `OPENALEX_API_KEY` | Optional OpenAlex API key (improves rate limits; works without it) | *(empty)* |
+| `OPENALEX_EMAIL` | Optional OpenAlex contact email (polite pool) | *(empty)* |
+| `CROSSREF_EMAIL` | Crossref `mailto` param (Polite Pool etiquette; recommended) | *(empty)* |
+
+External API behavior (configured in `config.py`): 20-second request timeout, OpenAlex 0.2 s / Crossref 1.0 s inter-request politeness delay, 1-hour in-memory result cache, 2 automatic retries on 429/5xx, and cross-source ISSN deduplication.
 
 See `.env.example` for the full list including Streamlit server settings and log configuration.
 
@@ -290,26 +313,29 @@ Do **not** rely on local SQLite persistence for permanent cloud history — Stre
 ### Files to Commit
 
 - `app.py`, `config.py`, `requirements.txt`, `.env.example`, `LICENSE`, `README.md`
-- `src/` (all modules)
+- `src/` (all modules including `pdf_processor.py`, `seo.py`, and all `services/`)
 - `tests/` (unit + integration tests)
-- `documentation/` (PROJECT_REPORT.md, VIVA_QUESTIONS.md)
+- `documentation/` (PROJECT_REPORT.md, VIVA_QUESTIONS.md, DEPLOYMENT.md, SECURITY_REPORT.md, SEO_LIMITATIONS.md, TEST_REPORT.md)
 - `presentation/slides.md`
+- `pages/` (privacy, terms, cookie)
+- `public/` (robots.txt, sitemap.xml — reference files for host-based deployment)
+- `assets/images/` (favicon PNGs)
+- `e2e_smoke_test.py`
 - `.gitignore`
+- `data/processed/doaj_journals_processed.parquet` — pre-processed DOAJ dataset (23,749 journals, ~9.7 MB, open public data, under GitHub's file limit) so the app works out of the box
 
 ### Files NOT to Commit (already in `.gitignore`)
 
 - `venv/`, `.venv/`, `env/` — virtual environments
-- `.env` — contains local secrets/config
+- `.env` — contains local secrets/config (never commit)
 - `__pycache__/`, `*.pyc`, `.pytest_cache/`, `*.egg-info/` — Python caches
-- `data/*.csv`, `data/*.parquet`, `data/processed/*` — DOAJ dataset and processed cache
-- `data/history.db`, `data/history.db-journal` — SQLite history (private user data)
-- `logs/`, `*.log` — log files (may contain private info)
+- `data/*.csv` — raw DOAJ CSV (~25 MB, gitignored; download from doaj.org/csv if you want to refresh)
+- `data/processed/doaj_journals_processed.csv` — intermediate processed CSV (gitignored)
+- `data/*.db`, `data/*.db-journal` — SQLite history/analytics (private user data, ephemeral on cloud)
+- `logs/`, `*.log` — log files
 - `.streamlit/secrets.toml` — Streamlit secrets
+- `.claude/` — internal Claude session artifacts
 - `.DS_Store`, `Thumbs.db` — OS files
-
-### DOAJ CSV
-
-The ~25 MB DOAJ CSV (`data/raw/doaj_journalcsv_20261117_2320_utf8.csv`) is **excluded** from version control via `.gitignore` (`data/*.csv`). Document where to download it instead (see [Dataset Setup](#dataset-setup-doaj-csv)).
 
 ---
 
@@ -332,7 +358,14 @@ DOAJ CSV → Column Normalization → Data Cleaning → Parquet Cache → TF-IDF
 
 ### Database Schema
 
-SQLite (`search_history` table) stores query text, results JSON, top score, result count, filters, and timestamp.
+SQLite (`search_history` table) stores query text, results JSON, top score, result count, filters, and timestamp. Stored query data is deserialized with JSON/`ast.literal_eval` (never `eval`) so malicious payloads are inert.
+
+### Known Limitations
+
+- **Streamlit single-page-app SEO** — Streamlit serves one HTML document; per-page server-rendered `<head>` tags, static files, and custom 404 pages are not possible. `public/robots.txt` and `public/sitemap.xml` are reference files for hosting behind a real web server (see [SEO Limitations](documentation/SEO_LIMITATIONS.md)).
+- **External results in exports** — OpenAlex/Crossref results are displayed with source attribution in the UI but are not yet included in CSV/JSON exports or persisted to search history (the local DOAJ recommendation list is what gets exported/stored).
+- **No journal-metrics claims** — Similarity scores measure textual relevance only; the system does not compute, estimate, or display impact factors, acceptance rates, or fees.
+- **Ephemeral cloud storage** — On Streamlit Community Cloud the SQLite history/analytics databases do not survive redeploys (see Deployment section above).
 
 ---
 
@@ -340,6 +373,9 @@ SQLite (`search_history` table) stores query text, results JSON, top score, resu
 
 - [Project Report](documentation/PROJECT_REPORT.md) — Technical implementation details
 - [Viva Questions](documentation/VIVA_QUESTIONS.md) — Expected viva voce questions
+- [SEO Limitations](documentation/SEO_LIMITATIONS.md) — What Streamlit can and cannot do for SEO
+- [Security Report](documentation/SECURITY_REPORT.md) — Security audit findings and fixes
+- [Test Report](documentation/TEST_REPORT.md) — Test coverage summary and how to run the suite
 - [Presentation Slides](presentation/slides.md) — Project presentation
 
 ---

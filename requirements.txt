@@ -13,6 +13,10 @@ pyarrow>=14.0.0
 scikit-learn>=1.3.0
 nltk>=3.8.0
 
+# PDF text extraction (used by src/pdf_processor.py)
+pypdf>=5.0.0
+PyMuPDF>=1.24.0
+
 # Visualization
 plotly>=5.17.0
 
@@ -24,6 +28,9 @@ pytest>=7.4.0
 
 # Model persistence (TF-IDF model save/load)
 joblib>=1.3.0
+
+# HTTP client for API calls
+requests>=2.31.0
 
 # Optional: performance
 watchdog>=3.0.0

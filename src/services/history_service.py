@@ -20,6 +20,22 @@ from src.utils import format_time_ago
 logger = logging.getLogger(__name__)
 
 
+def _safe_literal_eval(text: str) -> Any:
+    """Safely parse stored query data (a Python literal) without eval.
+
+    Tries JSON first (fast and safe), then ``ast.literal_eval``, which
+    accepts only literal structures (dicts, lists, strings, numbers,
+    booleans, None) and never executes code.
+    """
+    import ast
+    import json
+    try:
+        return json.loads(text)
+    except (ValueError, TypeError):
+        pass
+    return ast.literal_eval(text)
+
+
 class HistoryService:
     """
     Service for managing search history using SQLite.
@@ -199,15 +215,18 @@ class HistoryService:
                 # Format time ago
                 entry["formatted_time"] = format_time_ago(entry["timestamp"])
 
-                # Parse query data
-                try:
-                    query_data = eval(entry["query_data"]) if entry["query_data"] else {}
-                    entry["query"] = (
-                        query_data if isinstance(query_data, dict)
-                        else {"raw": entry["query_data"]}
-                    )
-                except Exception:
-                    entry["query"] = {"raw": entry["query_data"]}
+                # Parse query data. Use ast.literal_eval (never eval) so
+                # stored data cannot execute arbitrary code.
+                query_data = {}
+                if entry["query_data"]:
+                    try:
+                        query_data = _safe_literal_eval(entry["query_data"])
+                    except Exception:
+                        query_data = {}
+                entry["query"] = (
+                    query_data if isinstance(query_data, dict)
+                    else {"raw": entry["query_data"]}
+                )
 
                 # Count results for this entry
                 cursor.execute(

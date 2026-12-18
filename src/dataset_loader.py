@@ -380,27 +380,31 @@ def find_datasets(data_dir: Path = DATA_DIR) -> List[Dict[str, Any]]:
     """
     datasets = []
 
-    # Look for CSV files
-    for csv_file in data_dir.glob("*.csv"):
-        datasets.append({
-            "path": csv_file,
-            "type": "csv",
-            "name": csv_file.name,
-            "size": csv_file.stat().st_size,
-            "modified": datetime.fromtimestamp(
-                csv_file.stat().st_mtime).isoformat()
-        })
+    # Look for CSV and Parquet files in the top-level data dir and the
+    # raw/ subdirectory (where the official DOAJ CSV download is expected).
+    for scan_dir in (data_dir, data_dir / "raw"):
+        if not scan_dir.is_dir():
+            continue
 
-    # Look for parquet files
-    for pq_file in data_dir.glob("*.parquet"):
-        datasets.append({
-            "path": pq_file,
-            "type": "parquet",
-            "name": pq_file.name,
-            "size": pq_file.stat().st_size,
-            "modified": datetime.fromtimestamp(
-                pq_file.stat().st_mtime).isoformat()
-        })
+        for csv_file in scan_dir.glob("*.csv"):
+            datasets.append({
+                "path": csv_file,
+                "type": "csv",
+                "name": csv_file.name,
+                "size": csv_file.stat().st_size,
+                "modified": datetime.fromtimestamp(
+                    csv_file.stat().st_mtime).isoformat()
+            })
+
+        for pq_file in scan_dir.glob("*.parquet"):
+            datasets.append({
+                "path": pq_file,
+                "type": "parquet",
+                "name": pq_file.name,
+                "size": pq_file.stat().st_size,
+                "modified": datetime.fromtimestamp(
+                    pq_file.stat().st_mtime).isoformat()
+            })
 
     # Look for processed data directory contents
     if processed_path := data_dir / "processed":

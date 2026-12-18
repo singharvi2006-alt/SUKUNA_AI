@@ -31,6 +31,9 @@ ENV/
 *.swo
 *~
 
+# Claude (internal session artifacts)
+.claude/
+
 # OS
 .DS_Store
 Thumbs.db
@@ -42,6 +45,7 @@ data/raw/*.csv
 data/raw/**/*.csv
 data/processed/*
 !data/processed/.gitkeep
+!data/processed/doaj_journals_processed.parquet
 data/*.db
 data/*.db-journal
 data/*.pkl
