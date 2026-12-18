@@ -86,24 +86,24 @@ APP_TITLE = "SUKUNA AI"
 APP_TAGLINE = "Find Your Research. Find Your Journal."
 APP_ICON = "📚"
 
-# Color theme (premium academic palette: Forest Green, Deep Green, Antique Gold,
-# Warm Cream, Light Cream, Muted Olive, Dark Text)
-# Cream main background, forest-green sidebar, gold accents/buttons.
+# Color theme (Deep Ocean & Gold — premium academic palette)
+# Deep ocean navigation/header (#092D3B), teal-blue secondary (#145064),
+# premium gold accents (#D1A64A), mist (#E9F0ED), off-white (#FAFCF9).
 THEME = {
-    "background": "#FFFCF3",
-    "surface": "#F5F0DF",
+    "background": "#FAFCF9",
+    "surface": "#E9F0ED",
     "surface_light": "#FFFFFF",
-    "primary": "#174B36",
-    "primary_light": "#103A2B",
-    "secondary": "#78846B",
-    "text_primary": "#25352C",
-    "text_secondary": "#174B36",
-    "text_muted": "#78846B",
-    "accent": "#C49A3A",
-    "success": "#174B36",
-    "warning": "#C49A3A",
-    "error": "#A43B2A",
-    "border": "#D8D0BD",
+    "primary": "#092D3B",
+    "primary_light": "#145064",
+    "secondary": "#D1A64A",
+    "text_primary": "#092D3B",
+    "text_secondary": "#145064",
+    "text_muted": "#5C7A89",
+    "accent": "#D1A64A",
+    "success": "#145064",
+    "warning": "#D1A64A",
+    "error": "#C4452A",
+    "border": "#B9CCD2",
 }
 
 # Database configuration

@@ -39,6 +39,7 @@ logger = logging.getLogger(__name__)
 
 def display_welcome_message():
     """Display welcome message on the home/dashboard page."""
+    from config import THEME as THEME_COLORS, APP_TAGLINE
     st.markdown(f"""
     <div style="
         background: linear-gradient(135, {THEME_COLORS['background']}, {THEME_COLORS['surface']});
@@ -323,11 +324,16 @@ def add_to_history(query_dict: Dict[str, Any], results: List[RecommendationResul
     """
     Add a query and its results to the search history.
 
+    Writes to both the in-memory session state (for immediate UI feedback)
+    and the persistent SQLite HistoryService (so the Search History page
+    and page reloads see the same data).
+
     Args:
         query_dict: Dictionary of query parameters
         results: List of recommendation results
     """
     from src.dataset_loader import compute_hash
+    from src.services.history_service import get_history_service
 
     # Create history entry
     entry = {
@@ -352,14 +358,24 @@ def add_to_history(query_dict: Dict[str, Any], results: List[RecommendationResul
 
     entry["result_summaries"] = result_summaries
 
-    # Add to session state history
+    # Add to session state history (immediate UI feedback)
     st.session_state.search_history.append(entry)
 
-    # Keep history manageable
+    # Keep session-state history manageable
     max_history = app_config.MAX_HISTORY_ENTRIES if hasattr(
         app_config, "MAX_HISTORY_ENTRIES") else 100
     if len(st.session_state.search_history) > max_history:
         st.session_state.search_history = st.session_state.search_history[-max_history:]
+
+    # Persist to SQLite so history survives reruns and page reloads
+    try:
+        history_service = get_history_service()
+        history_service.add_entry(query_dict, results)
+    except Exception as e:
+        import logging
+        logging.getLogger(__name__).warning(
+            "Failed to persist history to SQLite: %s", str(e)
+        )
 
 
 def clear_history():

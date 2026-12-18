@@ -48,7 +48,7 @@ st.set_page_config(
 # Theme colors
 THEME_COLORS = get_theme_colors()
 
-# Custom CSS for premium academic theme (forest green / gold / cream)
+# Custom CSS for premium Deep Ocean & Gold theme
 st.markdown(f"""
     <style>
     /* Theme CSS variables */
@@ -69,7 +69,7 @@ st.markdown(f"""
         --error: {THEME_COLORS['error']};
     }}
 
-    /* Hide Streamlit menu and footer */
+    /* Hide Streamlit menu and default footer */
     #MainMenu {{visibility: hidden;}}
     footer {{visibility: hidden;}}
 
@@ -78,9 +78,10 @@ st.markdown(f"""
         background: var(--bg-primary);
     }}
 
-    /* Sidebar - forest green */
+    /* ===== Sidebar Navigation ===== */
     section[data-testid="stSidebar"] {{
         background: var(--primary);
+        border-right: 1px solid rgba(255, 255, 255, 0.06);
     }}
     section[data-testid="stSidebar"] * {{
         color: var(--bg-tertiary) !important;
@@ -94,7 +95,7 @@ st.markdown(f"""
     section[data-testid="stSidebar"] .stMarkdown p,
     section[data-testid="stSidebar"] .stMarkdown caption,
     section[data-testid="stSidebar"] .stCaption {{
-        color: var(--surface_light) !important;
+        color: var(--surface) !important;
         opacity: 0.9;
     }}
     section[data-testid="stSidebar"] input,
@@ -104,67 +105,96 @@ st.markdown(f"""
         border: 1px solid var(--border);
     }}
     section[data-testid="stSidebar"] .stButton > button {{
-        background: var(--accent);
+        background: var(--secondary);
         color: var(--text-primary);
         border: none;
     }}
     section[data-testid="stSidebar"] .stButton > button:hover {{
-        background: var(--secondary);
+        background: var(--primary-light);
         color: var(--bg-tertiary);
     }}
 
-    /* Header */
+    /* Sidebar brand header */
+    .sidebar-brand {{
+        padding: 1.5rem 1rem 1rem 1rem;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+        margin-bottom: 1rem;
+    }}
+    .sidebar-brand .brand-link {{
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+        text-decoration: none;
+        font-weight: 800;
+        font-size: 1.25rem;
+        color: var(--bg-tertiary) !important;
+    }}
+    .sidebar-brand .brand-mark {{
+        color: var(--secondary);
+    }}
+    .sidebar-brand .brand-desc {{
+        font-size: 0.75rem;
+        color: var(--surface);
+        margin-top: 0.25rem;
+        display: block;
+    }}
+
+    /* ===== Header / Hero ===== */
     .header-container {{
-        background: linear-gradient(135, var(--bg-secondary), var(--bg-primary));
-        padding: 2.5rem 2rem;
-        border-radius: 12px;
+        background: linear-gradient(135, var(--primary), var(--primary-light));
+        padding: 3rem 2rem;
+        border-radius: 16px;
         margin-bottom: 2rem;
         border: 1px solid var(--border);
+        color: var(--bg-tertiary);
     }}
-
     .header-title {{
-        color: var(--primary);
-        font-size: 2.75rem;
+        color: var(--bg-tertiary);
+        font-size: 3rem;
         font-weight: 800;
-        margin: 0;
+        margin: 0 0 0.75rem 0;
         letter-spacing: -0.5px;
+        line-height: 1.1;
     }}
-
+    .header-title .brand-gold {{
+        color: var(--secondary);
+    }}
     .header-tagline {{
-        color: var(--text-secondary);
-        font-size: 1.25rem;
-        margin: 0.5rem 0 0 0;
-        font-weight: 500;
+        color: var(--surface);
+        font-size: 1.5rem;
+        margin: 0 0 1rem 0;
+        font-weight: 600;
+        line-height: 1.4;
     }}
-
     .header-desc {{
-        color: var(--text-muted);
-        font-size: 1rem;
-        margin: 1rem 0 0 0;
-        line-height: 1.6;
+        color: var(--surface);
+        font-size: 1.1rem;
+        margin: 0;
+        line-height: 1.7;
+        opacity: 0.95;
+        max-width: 640px;
     }}
 
-    /* Journal card */
+    /* ===== Journal card ===== */
     .journal-card {{
-        background: var(--bg-secondary);
+        background: var(--bg-tertiary);
         border: 1px solid var(--border);
-        border-radius: 10px;
+        border-radius: 12px;
         padding: 1.25rem;
         margin: 0.75rem 0;
         transition: all 0.2s ease;
         height: 100%;
     }}
-
     .journal-card:hover {{
-        border-color: var(--primary);
-        box-shadow: 0 4px 12px rgba(23, 75, 54, 0.08);
+        border-color: var(--primary-light);
+        box-shadow: 0 4px 16px rgba(9, 45, 59, 0.06);
     }}
 
     /* Similarity badge */
     .similarity-badge {{
         display: inline-block;
         padding: 4px 10px;
-        border-radius: 20px;
+        border-radius: 6px;
         font-weight: 700;
         font-size: 0.75rem;
         text-transform: uppercase;
@@ -172,21 +202,21 @@ st.markdown(f"""
     }}
 
     .very-high {{ background: var(--success); color: white; }}
-    .high {{ background: var(--primary); color: white; }}
-    .moderate {{ background: var(--accent); color: var(--text-primary); }}
+    .high {{ background: var(--primary-light); color: white; }}
+    .moderate {{ background: var(--secondary); color: var(--text-primary); }}
     .low {{ background: var(--secondary); color: white; }}
     .verylow {{ background: var(--secondary); color: white; }}
 
     /* Input styling */
     .stTextInput > div > div > input {{
-        border-radius: 6px;
+        border-radius: 8px;
         border: 1px solid var(--border);
         color: var(--text-primary);
         background: var(--bg-tertiary);
     }}
 
     .stTextArea > div > div > textarea {{
-        border-radius: 6px;
+        border-radius: 8px;
         border: 1px solid var(--border);
         color: var(--text-primary);
         background: var(--bg-tertiary);
@@ -195,18 +225,18 @@ st.markdown(f"""
     .stSelectbox > div > div {{
         background: var(--bg-tertiary);
         border: 1px solid var(--border);
-        border-radius: 6px;
+        border-radius: 8px;
     }}
 
     /* Button styling */
     .stButton > button {{
-        border-radius: 6px;
+        border-radius: 8px;
         border: none;
         background: var(--primary);
         color: white;
         font-weight: 600;
         transition: background 0.2s;
-        padding: 0.5rem 1.5rem;
+        padding: 0.6rem 1.5rem;
     }}
 
     .stButton > button:hover {{
@@ -215,12 +245,12 @@ st.markdown(f"""
     }}
 
     .stButton > button[kind="primary"] {{
-        background: var(--accent);
+        background: var(--secondary);
         color: var(--text-primary);
     }}
 
     .stButton > button[kind="primary"]:hover {{
-        background: {THEME_COLORS['primary_light']};
+        background: var(--primary-light);
         color: white;
     }}
 
@@ -228,7 +258,7 @@ st.markdown(f"""
     .stMetric {{
         background: var(--bg-secondary);
         border: 1px solid var(--border);
-        border-radius: 8px;
+        border-radius: 12px;
         padding: 1rem;
     }}
 
@@ -238,7 +268,7 @@ st.markdown(f"""
     }}
 
     .stMetric > div > div > div {{
-        color: var(--text-primary) !important;
+        color: var(--primary) !important;
         font-weight: 700;
     }}
 
@@ -250,7 +280,7 @@ st.markdown(f"""
     .stTabs [data-baseweb="tab-list"] button {{
         background: var(--bg-secondary);
         border: 1px solid var(--border);
-        border-radius: 6px 6px 0 0;
+        border-radius: 8px 8px 0 0;
         color: var(--text-secondary);
         font-weight: 500;
     }}
@@ -268,22 +298,22 @@ st.markdown(f"""
 
     /* Success/error/warning messages */
     .stSuccess {{
-        background: rgba(23, 75, 54, 0.08);
+        background: rgba(20, 80, 100, 0.08);
         border: 1px solid var(--success);
         color: var(--primary);
     }}
     .stError {{
-        background: rgba(164, 59, 42, 0.08);
+        background: rgba(196, 69, 42, 0.08);
         border: 1px solid var(--error);
         color: var(--error);
     }}
     .stWarning {{
-        background: rgba(196, 154, 58, 0.08);
+        background: rgba(209, 166, 74, 0.08);
         border: 1px solid var(--warning);
-        color: var(--secondary);
+        color: var(--text-secondary);
     }}
     .stInfo {{
-        background: rgba(23, 75, 54, 0.05);
+        background: rgba(9, 45, 59, 0.05);
         border: 1px solid var(--border);
         color: var(--text-primary);
     }}
@@ -298,15 +328,9 @@ st.markdown(f"""
         margin: 2rem 0;
     }}
 
-    .empty-state-icon {{
-        font-size: 4rem;
-        margin-bottom: 1rem;
-        display: block;
-    }}
-
     .empty-state-title {{
         color: var(--text-primary);
-        font-size: 1.5rem;
+        font-size: 1.75rem;
         font-weight: 700;
         margin: 0.5rem 0;
     }}
@@ -352,7 +376,7 @@ st.markdown(f"""
     .stat-card {{
         background: var(--bg-secondary);
         border: 1px solid var(--border);
-        border-radius: 10px;
+        border-radius: 12px;
         padding: 1.5rem;
         text-align: center;
     }}
@@ -376,16 +400,10 @@ st.markdown(f"""
     .feature-item {{
         background: var(--bg-secondary);
         border: 1px solid var(--border);
-        border-radius: 10px;
+        border-radius: 12px;
         padding: 1.5rem;
         margin-bottom: 1rem;
         height: 100%;
-    }}
-
-    .feature-icon {{
-        font-size: 2rem;
-        margin-bottom: 1rem;
-        display: inline-block;
     }}
 
     .feature-title {{
@@ -412,16 +430,69 @@ st.markdown(f"""
 
     /* Download button accent */
     .stDownloadButton > button {{
-        background: var(--accent);
+        background: var(--secondary);
         color: var(--text-primary);
         border: none;
-        border-radius: 6px;
+        border-radius: 8px;
         font-weight: 600;
     }}
 
     .stDownloadButton > button:hover {{
-        background: {THEME_COLORS['secondary']};
+        background: var(--primary-light);
         color: white;
+    }}
+
+    /* ===== Footer ===== */
+    .footer {{
+        border-top: 1px solid var(--border);
+        margin-top: 3rem;
+        padding: 2rem 0;
+        color: var(--text-muted);
+        font-size: 0.85rem;
+        text-align: center;
+    }}
+    .footer a {{
+        color: var(--primary);
+        text-decoration: none;
+    }}
+    .footer a:hover {{
+        text-decoration: underline;
+    }}
+    .footer .footer-links {{
+        display: flex;
+        justify-content: center;
+        gap: 2rem;
+        margin-bottom: 0.75rem;
+        flex-wrap: wrap;
+    }}
+
+    /* ===== Mobile responsiveness ===== */
+    @media (max-width: 768px) {{
+        .header-container {{
+            padding: 2rem 1rem;
+            margin-bottom: 1.5rem;
+        }}
+        .header-title {{
+            font-size: 2rem;
+        }}
+        .header-tagline {{
+            font-size: 1.25rem;
+        }}
+        .header-desc {{
+            font-size: 1rem;
+        }}
+        .feature-item {{
+            margin-bottom: 1rem;
+        }}
+        .stat-card {{
+            padding: 1rem;
+        }}
+        .stat-value {{
+            font-size: 1.5rem;
+        }}
+        section[data-testid="stSidebar"] {{
+            width: 260px !important;
+        }}
     }}
     </style>
 """, unsafe_allow_html=True)
@@ -432,14 +503,41 @@ def main():
     init_session_state()
 
     # Sidebar navigation
-    st.sidebar.title(APP_TITLE)
-    st.sidebar.caption(APP_TAGLINE)
+    st.sidebar.markdown(
+        f"""
+        <div class="sidebar-brand">
+            <a href="#" class="brand-link" onclick="window.location.reload(); return false;">
+                <span class="brand-mark">{APP_ICON}</span>
+                {APP_TITLE}
+                <span class="brand-desc">{APP_TAGLINE}</span>
+            </a>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
 
     page = st.sidebar.radio(
         "Navigation",
         ["Home", "Journal Finder", "Search History", "About"],
         label_visibility="collapsed",
+        key="main_navigation",
     )
+
+    st.sidebar.markdown("---")
+
+    # Quick stats in sidebar
+    history_service = get_history_service()
+    try:
+        stats = history_service.get_stats()
+        if stats.get("total_entries", 0) > 0:
+            st.sidebar.caption(f"**Total searches:** {stats['total_entries']}")
+            st.sidebar.caption(f"**Results returned:** {stats['total_results']}")
+    except Exception:
+        pass
+
+    st.sidebar.markdown("---")
+    st.sidebar.caption("Built with Streamlit")
+    st.sidebar.caption("DOAJ journal metadata source")
 
     # Load dataset
     journal_df = load_journal_data()
@@ -453,6 +551,27 @@ def main():
         show_search_history()
     elif page == "About":
         show_about_page()
+
+    # Footer
+    st.markdown("---")
+    st.markdown(
+        f"""
+        <div class="footer">
+            <div class="footer-links">
+                <a href="#" onclick="window.location.reload(); return false;">Home</a>
+                <a href="#" onclick="window.location.reload(); return false;">Journal Finder</a>
+                <a href="#" onclick="window.location.reload(); return false;">Search History</a>
+                <a href="#" onclick="window.location.reload(); return false;">About</a>
+            </div>
+            <div>
+                &copy; 2026 SUKUNA AI. Smart Academic Journal Recommendation System.
+                <br>
+                Journal metadata sourced from the <a href="https://doaj.org/csv" target="_blank" rel="noopener">Directory of Open Access Journals (DOAJ)</a>.
+            </div>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
 
 
 def load_journal_data() -> Optional[pd.DataFrame]:
@@ -487,21 +606,20 @@ def load_journal_data() -> Optional[pd.DataFrame]:
 
 
 def show_home_page(journal_df: Optional[pd.DataFrame]):
-    """Display the home/dashboard page."""
-    st.title(APP_TITLE)
-    st.caption(APP_TAGLINE)
-
+    """Display the premium home/dashboard page."""
     # Hero section
-    col1, col2 = st.columns([2, 1])
+    col1, col2 = st.columns([2, 1], gap="large")
     with col1:
         st.markdown(f"""
         <div class="header-container">
-            <h1 class="header-title">{APP_TITLE}</h1>
-            <p class="header-tagline">{APP_TAGLINE}</p>
+            <h1 class="header-title">
+                {APP_TITLE} <span class="brand-gold">AI</span>
+            </h1>
+            <p class="header-tagline">Find the Right Journal for Your Research</p>
             <p class="header-desc">
                 Discover the most relevant academic journals for your research using
                 TF-IDF vectorization and cosine similarity on the DOAJ journal corpus.
-                No black-box AI — just transparent, text-based relevance scoring.
+                No black-box AI — just transparent, text-based relevance scoring you can trust.
             </p>
         </div>
         """, unsafe_allow_html=True)
@@ -512,7 +630,6 @@ def show_home_page(journal_df: Optional[pd.DataFrame]):
         with feat_col1:
             st.markdown("""
             <div class="feature-item">
-                <span class="feature-icon">🔍</span>
                 <div class="feature-title">Content-Based Matching</div>
                 <p class="feature-desc">Match your research title, abstract, and keywords against thousands of DOAJ journals.</p>
             </div>
@@ -520,7 +637,6 @@ def show_home_page(journal_df: Optional[pd.DataFrame]):
         with feat_col2:
             st.markdown("""
             <div class="feature-item">
-                <span class="feature-icon">📊</span>
                 <div class="feature-title">Transparent Scoring</div>
                 <p class="feature-desc">TF-IDF + cosine similarity gives you a clear relevance score for every recommendation.</p>
             </div>
@@ -528,7 +644,6 @@ def show_home_page(journal_df: Optional[pd.DataFrame]):
         with feat_col3:
             st.markdown("""
             <div class="feature-item">
-                <span class="feature-icon">📄</div>
                 <div class="feature-title">Export Results</div>
                 <p class="feature-desc">Download your journal recommendations as CSV or JSON for your records.</p>
             </div>
@@ -536,8 +651,8 @@ def show_home_page(journal_df: Optional[pd.DataFrame]):
 
     with col2:
         st.markdown("""
-        <div class="empty-state">
-            <span class="empty-state-icon">📚</span>
+        <div class="empty-state" style="padding: 2.5rem 1.5rem;">
+            <div style="font-size: 3rem; margin-bottom: 1rem; display: block;">📄</div>
             <h2 class="empty-state-title">SUKUNA AI</h2>
             <p class="empty-state-desc">Smart Academic Journal Recommendation</p>
         </div>
@@ -593,7 +708,6 @@ def show_home_page(journal_df: Optional[pd.DataFrame]):
         # Attractive empty state when no dataset
         st.markdown("""
         <div class="empty-state">
-            <span class="empty-state-icon">📁</span>
             <h2 class="empty-state-title">No Dataset Loaded</h2>
             <p class="empty-state-desc">
                 The DOAJ journal metadata CSV was not found. Download it from
@@ -625,8 +739,8 @@ def show_home_page(journal_df: Optional[pd.DataFrame]):
     for i, (num, title, desc) in enumerate(steps):
         with cols[i]:
             st.markdown(f"""
-            <div class="feature-item" style="text-align: center; min-height: 160px;">
-                <span class="feature-icon" style="font-size: 1.75rem;">{num}</span>
+            <div class="feature-item" style="text-align: center; min-height: 180px;">
+                <span style="font-size: 1.75rem; display: block; margin-bottom: 0.75rem;">{num}</span>
                 <div class="feature-title">{title}</div>
                 <p class="feature-desc">{desc}</p>
             </div>
@@ -847,7 +961,6 @@ def show_search_history():
     if not entries:
         st.markdown("""
         <div class="empty-state">
-            <span class="empty-state-icon">🕒</span>
             <h2 class="empty-state-title">No Search History</h2>
             <p class="empty-state-desc">
                 Your search history will appear here after you perform journal recommendations.
