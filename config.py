@@ -109,12 +109,12 @@ THEME = {
     "secondary": "#D1A64A",
     "text_primary": "#092D3B",
     "text_secondary": "#145064",
-    "text_muted": "#5C7A89",
+    "text_muted": "#4E6877",
     "accent": "#D1A64A",
     "success": "#145064",
     "warning": "#D1A64A",
     "error": "#C4452A",
-    "border": "#B9CCD2",
+    "border": "#6B8090",
 }
 
 # Database configuration
