@@ -1,0 +1,151 @@
+"""
+Configuration module for SUKUNA AI Journal Recommendation System.
+
+Contains all application settings, paths, and constants.
+"""
+
+import os
+from pathlib import Path
+from typing import List, Optional
+from dataclasses import dataclass
+
+
+# Base paths
+BASE_DIR = Path(__file__).parent
+DATA_DIR = BASE_DIR / "data"
+RAW_DATA_DIR = DATA_DIR / "raw"
+PROCESSED_DATA_DIR = DATA_DIR / "processed"
+SRC_DIR = BASE_DIR / "src"
+MODELS_DIR = BASE_DIR / "models"
+LOGS_DIR = BASE_DIR / "logs"
+DOCS_DIR = BASE_DIR / "documentation"
+PRESENTATION_DIR = BASE_DIR / "presentation"
+ASSETS_DIR = BASE_DIR / "assets"
+
+# Dataset configuration
+DOAJ_CSV_URL = "https://doaj.org/csv"
+DOAJ_CSV_FILENAME = "doaj_journals.csv"
+DOAJ_PROCESSED_FILENAME = "doaj_journals_processed.parquet"
+DOAJ_METADATA_FILENAME = "doaj_metadata.json"
+
+# Required columns from DOAJ CSV (mapped to actual DOAJ CSV header)
+# Actual DOAJ CSV header (from doaj_journalcsv_20261117_2320_utf8.csv):
+#   Journal title | Journal URL | ... | Journal ISSN (print version) | Journal EISSN (online version)
+#   ... | Keywords | ... | Publisher | Country of publisher | ... | Subjects
+#   ... | Does the journal comply to DOAJ's definition of open access? | ... | APC
+#   ... | Languages in which the journal accepts manuscripts
+# Note: There is NO direct text description column. "URL for journal's aims & scope"
+# is a URL, not text, so description is left empty/derived.
+DOAJ_REQUIRED_COLUMNS = {
+    "journal_title": ["Journal title", "journal_title", "Title", "title"],
+    "journal_issn": ["Journal ISSN (print version)", "journal_issn_print", "ISSN", "issn"],
+    "journal_eissn": ["Journal EISSN (online version)", "journal_eissn", "eissn"],
+    "publisher": ["Publisher", "publisher"],
+    "subjects": ["Subjects", "subjects", "Subject", "subject"],
+    "keywords": ["Keywords", "keywords"],
+    # No direct text description column in DOAJ CSV; aims & scope is only a URL.
+    "description": [],
+    "website": ["Journal URL", "journal_url", "Website", "website", "URL", "url"],
+    "open_access": [
+        "Does the journal comply to DOAJ's definition of open access?",
+        "Open access", "open_access", "OA", "oa",
+    ],
+    "apc": ["APC", "apc", "Article Processing Charge", "article_processing_charge"],
+    "language": ["Languages in which the journal accepts manuscripts", "Language", "language"],
+    "country": ["Country of publisher", "Country", "country", "country_of_publisher"],
+}
+
+# Default columns to use for text representation
+DEFAULT_TEXT_COLUMNS = [
+    "journal_title", "subjects", "keywords", "description", "publisher"
+]
+
+# TF-IDF Configuration
+TFIDF_MAX_FEATURES = 10000
+TFIDF_NGRAM_RANGE = (1, 2)
+TFIDF_MIN_DF = 2
+TFIDF_MAX_DF = 0.95
+TFIDF_STOP_WORDS = "english"
+
+# Recommendation Configuration
+DEFAULT_RECOMMENDATION_COUNT = 5
+MAX_RECOMMENDATION_COUNT = 20
+MIN_SIMILARITY_THRESHOLD = 0.01
+
+# Similarity score labels
+SIMILARITY_LABELS = {
+    (0.7, 1.0): "Very High",
+    (0.5, 0.7): "High",
+    (0.3, 0.5): "Moderate",
+    (0.1, 0.3): "Low",
+    (0.0, 0.1): "Very Low",
+}
+
+# UI Configuration
+APP_TITLE = "SUKUNA AI"
+APP_TAGLINE = "Find Your Research. Find Your Journal."
+APP_ICON = "📚"
+
+# Color theme (premium academic palette: Forest Green, Deep Green, Antique Gold,
+# Warm Cream, Light Cream, Muted Olive, Dark Text)
+# Cream main background, forest-green sidebar, gold accents/buttons.
+THEME = {
+    "background": "#FFFCF3",
+    "surface": "#F5F0DF",
+    "surface_light": "#FFFFFF",
+    "primary": "#174B36",
+    "primary_light": "#103A2B",
+    "secondary": "#78846B",
+    "text_primary": "#25352C",
+    "text_secondary": "#174B36",
+    "text_muted": "#78846B",
+    "accent": "#C49A3A",
+    "success": "#174B36",
+    "warning": "#C49A3A",
+    "error": "#A43B2A",
+    "border": "#D8D0BD",
+}
+
+# Database configuration
+DB_PATH = BASE_DIR / "data" / "search_history.db"
+DB_SCHEMA_VERSION = 1
+
+# Search history configuration
+MAX_HISTORY_ENTRIES = 100
+HISTORY_RETENTION_DAYS = 365
+
+# Evaluation configuration
+EVALUATION_SAMPLE_SIZE = 50
+EVALUATION_K_VALUES = [1, 3, 5, 10]
+
+# Logging configuration
+LOG_LEVEL = "INFO"
+LOG_FORMAT = "%(asctime)s - %(name)s - %(levelname)s - %(message)s"
+LOG_FILE = LOGS_DIR / "sukuna_ai.log"
+
+# Environment variables
+def get_env(key: str, default: Optional[str] = None) -> Optional[str]:
+    """Get environment variable with optional default."""
+    return os.environ.get(key, default)
+
+# Ensure directories exist
+for dir_path in [RAW_DATA_DIR, PROCESSED_DATA_DIR, MODELS_DIR, LOGS_DIR,
+                 DOCS_DIR, PRESENTATION_DIR, ASSETS_DIR / "images", ASSETS_DIR / "styles"]:
+    dir_path.mkdir(parents=True, exist_ok=True)
+
+
+@dataclass
+class AppConfig:
+    """Application configuration dataclass."""
+    debug: bool = False
+    host: str = "localhost"
+    port: int = 8501
+    theme: dict = None
+
+    def __post_init__(self):
+        if self.theme is None:
+            self.theme = THEME
+
+
+# Default configuration instance
+app_config = AppConfig()
