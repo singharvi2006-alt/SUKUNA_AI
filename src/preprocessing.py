@@ -29,8 +29,8 @@ except LookupError:
 class PreprocessingConfig:
     """Configuration for text preprocessing."""
     remove_stopwords: bool = True
-    stemming: bool = True
-    lemmatization: bool = True
+    stemming: bool = False
+    lemmatization: bool = False
     lowercase: bool = True
     remove_punctuation: bool = True
     remove_numbers: bool = False
@@ -138,33 +138,39 @@ def create_search_text(
     """
     config = config or PreprocessingConfig()
 
-    # Collect non-empty components
-    components = []
+    # Collect non-empty components as (text, weight) pairs.
+    # Title and keywords carry the most domain-specific signal, so they get
+    # higher repetition weight than the abstract — otherwise the abstract's
+    # generic terms ("network", "deep", "neural") dominate the TF-IDF query
+    # vector and push irrelevant generic-network journals above genuinely
+    # relevant ones
+    components: list[tuple[str, int]] = []
 
     if title and str(title).strip():
-        components.append(str(title).strip())
+        components.append((str(title).strip(), 3))
 
     if abstract and str(abstract).strip():
-        components.append(str(abstract).strip())
+        components.append((str(abstract).strip(), 1))
 
     if keywords and isinstance(keywords, list):
         kw_str = " ".join(str(k).strip() for k in keywords if str(k).strip())
         if kw_str:
-            components.append(kw_str)
+            components.append((kw_str, 3))
 
     if subjects and isinstance(subjects, list):
         subj_str = " ".join(str(s).strip().lower() for s in subjects if str(s).strip())
         if subj_str:
-            components.append(subj_str)
+            components.append((subj_str, 1))
 
-    if description and str(description).strip():
-        components.append(str(description).strip())
+    if description and str(description).strip() and str(description).strip() != str(abstract).strip():
+        components.append((str(description).strip(), 1))
 
     if not components:
         return None
 
-    # Join all components
-    combined = " ".join(components)
+    # Apply repetition weights then preprocess
+    weighted_texts = [text * weight for text, weight in components]
+    combined = " ".join(weighted_texts)
 
     # Apply preprocessing
     preprocessor = TextPreprocessor(config)

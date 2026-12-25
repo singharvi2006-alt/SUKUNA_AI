@@ -1,0 +1,18 @@
+# Streamlit runtime configuration
+#
+# Locks the native base theme to Obsidian Emerald Luxury (dark), so every
+# widget, input, dropdown and upload renders on the dark Obsidian palette
+# instead of Streamlit's default light/dark guessing. The app's custom CSS
+# (injected in app.py) layers the premium Obsidian Emerald tokens on top.
+
+[theme]
+base = "dark"
+backgroundColor = "#171A18"
+secondaryBackgroundColor = "#202622"
+primaryColor = "#C9A86A"
+textColor = "#F3EBDD"
+borderColor = "#50574C"
+font = "sans serif"
+
+[browser]
+gatherUsageStats = false

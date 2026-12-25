@@ -16,6 +16,7 @@ nltk>=3.8.0
 # PDF text extraction (used by src/pdf_processor.py)
 pypdf>=5.0.0
 PyMuPDF>=1.24.0
+fonttools>=4.49.0
 
 # Visualization
 plotly>=5.17.0
@@ -34,3 +35,7 @@ requests>=2.31.0
 
 # Optional: performance
 watchdog>=3.0.0
+
+# Groq AI
+# (optional; enables AI research paper analysis + journal reranking)
+groq>=0.11.0

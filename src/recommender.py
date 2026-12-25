@@ -132,6 +132,7 @@ class TFIDFRecommender:
                         row.get(subjects_column), list) else (
                         [row.get(subjects_column)] if row.get(subjects_column) else None),
                     description=row.get(description_column),
+                    config=self.preprocessing_config,
                 ),
                 axis=1
             )

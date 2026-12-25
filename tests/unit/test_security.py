@@ -110,9 +110,11 @@ class TestSqlSafety:
 
 
 class TestXssHardening:
-    def test_html_escape_neutralizes_script_tags(self):
-        assert html_escape('<script>alert(1)</script>') == \
-            "&lt;script&gt;alert(1)&lt;/script&gt;"
+    def test_html_escape_strips_script_tags(self):
+        # HTML tags are stripped so they don't render as visible raw source,
+        # preventing Issue 1: raw HTML/CSS displayed as text in journal cards.
+        # The tag content is removed; only safe text remains.
+        assert html_escape('<script>alert(1)</script>') == "alert(1)"
 
     def test_html_escape_quotes_attribute_context(self):
         assert '"' not in html_escape('"onmouseover="x')

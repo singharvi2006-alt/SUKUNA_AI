@@ -6,6 +6,8 @@ This is the primary interface for the SUKUNA AI application,
 providing journal recommendations based on research paper content.
 """
 
+import dataclasses
+import textwrap
 import streamlit as st
 import pandas as pd
 from pathlib import Path
@@ -26,16 +28,20 @@ from src.dataset_loader import (
     get_dataset_info,
     process_dataset,
 )
-from src.recommender import TFIDFRecommender, RecommendationConfig
+from src.recommender import TFIDFRecommender, RecommendationConfig, RecommendationResult
 from src.services.journal_service import JournalService, get_journal_service
 from src.services.history_service import HistoryService, get_history_service
 from src.services.api_integration_service import (
     APIIntegrationService,
     ExternalJournalResult,
 )
+from src.services.groq_service import GroqService, get_groq_service, is_groq_available
 from src.pdf_processor import (
     process_uploaded_pdf,
     build_recommendation_query,
+    validate_pdf,
+    extract_text_from_pdf,
+    extract_metadata,
     PDFValidationResult,
     PaperMetadata,
 )
@@ -87,12 +93,12 @@ st.markdown(f"""
         --shadow: 0 4px 20px rgba(9, 45, 59, 0.06);
         --shadow-hover: 0 12px 36px rgba(9, 45, 59, 0.10);
         --transition: 200ms cubic-bezier(0.16, 1, 0.3, 1);
+        --hero-bg: {THEME_COLORS['hero_bg']};
     }}
 
-    /* ===== Hide Streamlit chrome ===== */
+    /* ===== Streamlit chrome: keep header visible for sidebar toggle ===== */
     #MainMenu {{visibility: hidden;}}
     footer {{visibility: hidden;}}
-    header[data-testid="stHeader"] {{visibility: hidden;}}
 
     /* ===== Base layout ===== */
     .stApp {{
@@ -238,6 +244,33 @@ st.markdown(f"""
         color: var(--secondary);
     }}
 
+    /* ===== Website link buttons (gold, larger, bold, hover underline) ===== */
+    button[data-testid="stLinkButton"] {{
+        font-size: 1rem !important;
+        font-weight: 700 !important;
+        color: var(--primary) !important;
+        text-decoration: none !important;
+        background: transparent !important;
+        border: none !important;
+        box-shadow: none !important;
+        padding: 0 !important;
+        margin: 0 !important;
+    }}
+    button[data-testid="stLinkButton"]:hover {{
+        color: var(--primary-light) !important;
+        text-decoration: underline !important;
+    }}
+    button[data-testid="stLinkButton"] a {{
+        font-size: 1rem !important;
+        font-weight: 700 !important;
+        color: var(--primary) !important;
+        text-decoration: none !important;
+    }}
+    button[data-testid="stLinkButton"] a:hover {{
+        color: var(--primary-light) !important;
+        text-decoration: underline !important;
+    }}
+
     .sidebar-brand {{
         padding: 1.75rem 1.25rem 1.25rem 1.25rem;
         border-bottom: 1px solid rgba(255, 255, 255, 0.08);
@@ -266,7 +299,7 @@ st.markdown(f"""
     /* ===== Hero Section ===== */
     .hero {{
         position: relative;
-        background: var(--primary);
+        background: var(--hero-bg, #171A18);
         border: 1px solid var(--border);
         border-radius: var(--radius);
         padding: 4rem 3rem;
@@ -288,7 +321,11 @@ st.markdown(f"""
     .hero-content {{
         position: relative;
         z-index: 1;
-        max-width: 700px;
+        max-width: 1040px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 3rem;
     }}
     .hero-title {{
         font-size: clamp(2.25rem, 6vw, 4rem);
@@ -342,7 +379,240 @@ st.markdown(f"""
         background: var(--border-soft);
     }}
 
-    /* ===== Journal card (premium) ===== */
+
+    /* ===== Hero 3D illustration: one vertical journal panel ===== */
+    @keyframes hero-float {{
+        0%, 100% {{ transform: translateY(0) rotateZ(0deg); }}
+        50% {{ transform: translateY(-8px) rotateZ(0.4deg); }}
+    }}
+    .journal-illustration {{
+        animation: hero-float 7s ease-in-out infinite;
+        will-change: transform;
+    }}
+    .hero-journal-3d {{
+        perspective: 1200px;
+        width: 100%;
+    }}
+    .journal-portrait {{
+        position: relative;
+        width: 100%;
+        min-height: 460px;
+        display: flex;
+        flex-direction: column;
+        padding: 1.5rem 1.35rem 1.25rem;
+        border-radius: 22px;
+        overflow: hidden;
+        transform: rotateY(-8deg) rotateX(4deg) rotateZ(-0.6deg);
+        transform-style: preserve-3d;
+        background: linear-gradient(160deg, rgba(47,118,85,0.96) 0%, rgba(23,26,24,0.98) 55%, rgba(34,42,35,0.99) 100%);
+        border: 1px solid rgba(201,168,106,0.55);
+        box-shadow:
+            0 0 0 1px rgba(201,168,106,0.14),
+            inset 0 1px 0 rgba(255,255,255,0.14),
+            inset 0 0 46px rgba(201,168,106,0.10),
+            0 30px 60px rgba(0,0,0,0.45),
+            0 12px 26px rgba(0,0,0,0.35);
+        backdrop-filter: blur(14px) saturate(120%);
+        transition: transform 350ms cubic-bezier(0.16,1,0.3,1), box-shadow 350ms cubic-bezier(0.16,1,0.3,1);
+    }}
+    .journal-portrait::before {{
+        content: "";
+        position: absolute;
+        inset: 0;
+        background: linear-gradient(115deg, transparent 28%, rgba(201,168,106,0.16) 44%, transparent 60%);
+        pointer-events: none;
+    }}
+    .journal-portrait::after {{
+        content: "";
+        position: absolute;
+        top: 0;
+        left: 12%;
+        right: 12%;
+        height: 1px;
+        background: linear-gradient(90deg, transparent, rgba(217,185,138,0.75), transparent);
+        pointer-events: none;
+    }}
+    .journal-portrait:hover {{
+        transform: rotateY(-12deg) rotateX(6deg) rotateZ(-1deg) translateZ(24px);
+        box-shadow:
+            0 0 0 1px rgba(201,168,106,0.22),
+            inset 0 1px 0 rgba(255,255,255,0.18),
+            inset 0 0 56px rgba(201,168,106,0.14),
+            0 36px 72px rgba(0,0,0,0.5),
+            0 16px 32px rgba(0,0,0,0.4);
+    }}
+    .journal-portrait-header {{
+        position: relative;
+        z-index: 1;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.75rem;
+        margin-bottom: 0.65rem;
+    }}
+    .journal-portrait-kicker {{
+        font-size: 0.62rem;
+        letter-spacing: 0.16em;
+        text-transform: uppercase;
+        font-weight: 700;
+        color: var(--primary-light);
+    }}
+    .journal-portrait-badge {{
+        font-size: 0.6rem;
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+        font-weight: 700;
+        color: var(--primary);
+        border: 1px solid rgba(201,168,106,0.55);
+        border-radius: 999px;
+        padding: 0.2rem 0.55rem;
+        background: rgba(201,168,106,0.10);
+        white-space: nowrap;
+    }}
+    .journal-portrait-title {{
+        position: relative;
+        z-index: 1;
+        font-size: 1.15rem;
+        line-height: 1.3;
+        font-weight: 800;
+        color: var(--text-primary);
+        margin: 0 0 0.85rem 0;
+    }}
+    .journal-feature-list {{
+        position: relative;
+        z-index: 1;
+        list-style: none;
+        margin: 0;
+        padding: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 0.55rem;
+    }}
+    .journal-feature {{
+        display: flex;
+        align-items: flex-start;
+        gap: 0.6rem;
+        padding: 0.55rem 0.6rem;
+        border-radius: 12px;
+        background: rgba(255,255,255,0.035);
+        border: 1px solid rgba(201,168,106,0.16);
+        transition: background 200ms ease, border-color 200ms ease, transform 200ms ease;
+    }}
+    .journal-feature:hover {{
+        background: rgba(201,168,106,0.10);
+        border-color: rgba(201,168,106,0.42);
+        transform: translateY(-1px);
+    }}
+    .journal-feature-index {{
+        flex: 0 0 auto;
+        font-size: 0.62rem;
+        font-weight: 800;
+        letter-spacing: 0.06em;
+        color: var(--primary);
+        background: rgba(201,168,106,0.12);
+        border: 1px solid rgba(201,168,106,0.35);
+        border-radius: 8px;
+        padding: 0.22rem 0.35rem;
+        line-height: 1;
+        margin-top: 0.1rem;
+    }}
+    .journal-feature-icon {{
+        flex: 0 0 auto;
+        width: 26px;
+        height: 26px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        border-radius: 8px;
+        color: var(--primary-light);
+        background: rgba(201,168,106,0.10);
+        border: 1px solid rgba(201,168,106,0.25);
+    }}
+    .journal-feature-icon svg {{
+        width: 15px;
+        height: 15px;
+        display: block;
+    }}
+    .journal-feature-body {{
+        min-width: 0;
+    }}
+    .journal-feature-title {{
+        display: block;
+        font-size: 0.8rem;
+        font-weight: 700;
+        color: var(--text-primary);
+        line-height: 1.3;
+        margin: 0 0 0.15rem 0;
+    }}
+    .journal-feature-desc {{
+        display: block;
+        font-size: 0.7rem;
+        line-height: 1.4;
+        color: var(--text-secondary);
+        margin: 0;
+    }}
+    .journal-portrait-footer {{
+        position: relative;
+        z-index: 1;
+        margin-top: auto;
+        padding-top: 0.85rem;
+        border-top: 1px solid rgba(201,168,106,0.22);
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.5rem;
+        font-size: 0.58rem;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        font-weight: 700;
+        color: var(--text-muted);
+    }}
+    .journal-portrait-footer .gold-dot {{
+        color: var(--primary);
+    }}
+    @media (prefers-reduced-motion: reduce) {{
+        .journal-illustration {{
+            animation: none;
+        }}
+        .journal-portrait {{
+            transform: none;
+        }}
+    }}
+    /* ===== Hero layout: text left, illustration right ===== */
+    .hero-left {{
+        flex: 1 1 auto;
+        min-width: 0;
+    }}
+    .hero-right {{
+        flex: 0 0 340px;
+        width: 340px;
+        display: flex;
+        justify-content: flex-end;
+    }}
+    @media (max-width: 1100px) {{
+        .hero-content {{
+            gap: 2rem;
+        }}
+        .hero-right {{
+            flex-basis: 310px;
+            width: 310px;
+        }}
+    }}
+    @media (max-width: 900px) {{
+        .hero-content {{
+            flex-direction: column;
+            align-items: stretch;
+            gap: 2rem;
+        }}
+        .hero-right {{
+            width: 100%;
+            max-width: 340px;
+            margin: 0 auto;
+        }}
+        .journal-portrait {{
+            min-height: 0;
+        }}
+    }}    /* ===== Journal card (premium) ===== */
     .journal-card {{
         background: var(--bg-tertiary);
         border: 1px solid var(--border-soft);
@@ -755,6 +1025,21 @@ st.markdown(f"""
         .journal-card {{
             padding: 1.25rem;
         }}
+        .hero-content {{
+            gap: 1.75rem;
+        }}
+        .hero-right {{
+            max-width: 100%;
+        }}
+        .journal-portrait {{
+            padding: 1.25rem 1.1rem 1.1rem;
+        }}
+        .journal-feature-desc {{
+            font-size: 0.75rem;
+        }}
+        .journal-feature-title {{
+            font-size: 0.85rem;
+        }}
         .stMetric > div > div > div {{
             font-size: 1.5rem;
         }}
@@ -1004,17 +1289,78 @@ def load_journal_data() -> Optional[pd.DataFrame]:
 
 def show_home_page(journal_df: Optional[pd.DataFrame]):
     """Display the premium home/dashboard page."""
-    # Hero section — single-column, typography-led
+    # Hero section — two-column with 3D journal visual
     st.markdown(f"""
     <div class="hero">
         <div class="hero-content">
-            <h1 class="hero-title">{APP_TITLE} <span class="brand-gold">AI</span></h1>
-            <p class="hero-tagline">Find the right journal for your research.</p>
-            <p class="hero-desc">
-                Discover the most relevant academic journals for your research using TF-IDF
-                vectorization and cosine similarity on the DOAJ journal corpus. No black-box AI —
-                just transparent, text-based relevance scoring you can trust.
-            </p>
+            <div class="hero-left">
+                <h1 class="hero-title">{APP_TITLE}</h1>
+                <p class="hero-tagline">Find the right journal for your research.</p>
+                <p class="hero-desc">
+                    Discover the most relevant academic journals for your research using TF-IDF
+                    vectorization and cosine similarity on the DOAJ journal corpus. No black-box AI —
+                    just transparent, text-based relevance scoring you can trust.
+                </p>
+            </div>
+            <div class="hero-right">
+                <div class="hero-journal-3d">
+                    <div class="journal-illustration">
+                        <div class="journal-portrait" role="group" aria-label="SUKUNA AI research paper intelligence panel">
+                            <div class="journal-portrait-header">
+                                <span class="journal-portrait-kicker">AI Paper Analysis</span>
+                                <span class="journal-portrait-badge">DOAJ</span>
+                            </div>
+                            <div class="journal-portrait-title">Research Paper Intelligence</div>
+                            <ul class="journal-feature-list">
+                                <li class="journal-feature">
+                                    <span class="journal-feature-index">01</span>
+                                    <span class="journal-feature-icon" aria-hidden="true">
+                                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><rect x="8" y="13" width="4" height="4" rx="1"/><path d="M1 14h4a2 2 0 0 0 2-2v-4"/></svg>
+                                    </span>
+                                    <div class="journal-feature-body">
+                                        <span class="journal-feature-title">PDF Metadata Extraction</span>
+                                        <span class="journal-feature-desc">Title, authors, abstract, keywords, and identifiers pulled from your uploaded paper.</span>
+                                    </div>
+                                </li>
+                                <li class="journal-feature">
+                                    <span class="journal-feature-index">02</span>
+                                    <span class="journal-feature-icon" aria-hidden="true">
+                                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/></svg>
+                                    </span>
+                                    <div class="journal-feature-body">
+                                        <span class="journal-feature-title">AI Research Analysis</span>
+                                        <span class="journal-feature-desc">Research domains, objectives, methodology, and key topics identified by AI.</span>
+                                    </div>
+                                </li>
+                                <li class="journal-feature">
+                                    <span class="journal-feature-index">03</span>
+                                    <span class="journal-feature-icon" aria-hidden="true">
+                                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 10v10h-8V10z"/><path d="M22 14h-4l-4-4 4-4h4"/></svg>
+                                    </span>
+                                    <div class="journal-feature-body">
+                                        <span class="journal-feature-title">DOAJ Journal Matching</span>
+                                        <span class="journal-feature-desc">Your research compared against the DOAJ dataset for candidate matches.</span>
+                                    </div>
+                                </li>
+                                <li class="journal-feature">
+                                    <span class="journal-feature-index">04</span>
+                                    <span class="journal-feature-icon" aria-hidden="true">
+                                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 14l4-4 4 4M12 14l-4-4-4 4"/></svg>
+                                    </span>
+                                    <div class="journal-feature-body">
+                                        <span class="journal-feature-title">Research Scope Alignment</span>
+                                        <span class="journal-feature-desc">Compatibility and explainable relevance between your research and candidate journals.</span>
+                                    </div>
+                                </li>
+                            </ul>
+                            <div class="journal-portrait-footer">
+                                <span class="gold-dot">●</span> Research → Analysis · Match
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            </div>
         </div>
     </div>
     """, unsafe_allow_html=True)
@@ -1414,7 +1760,7 @@ def display_external_journal_card(
     source attribution label. No similarity score is shown for external
     entries because no local similarity is computed (no fabricated metrics).
     """
-    from src.utils import html_escape, safe_href
+    from src.utils import html_escape, safe_href, normalize_url
 
     s_title = html_escape(result.title)
     s_desc = html_escape(truncate_text(result.description, 150)) if result.description else "N/A"
@@ -1425,52 +1771,72 @@ def display_external_journal_card(
     s_source = html_escape(result.source)
 
     theme = get_theme_colors()
-    website_block = (
-        f"""
-        <div style="
-            margin-top: 0.5rem;
-            padding-top: 0.5rem;
-            border-top: 1px solid {theme['border']};
-            font-size: 0.75rem;
-        ">
-            <a href="{s_website}" target="_blank" rel="noopener" style="
-                color: {theme['primary']};
-                text-decoration: underline;
-                font-size: 0.75rem;
-            ">Website</a>
-        </div>
-        """
-        if s_website
-        else ""
-    )
+    import textwrap
+    website_url = normalize_url(result.website) if s_website else ""
+    website_block = ""  # rendered via native st.link_button below for reliable navigation
 
     oa_label = "Open Access" if result.open_access else "Subscription" if result.open_access is False else "Access unknown"
     oa_color = theme["primary"] if result.open_access else theme["text_secondary"]
 
-    st.markdown(f"""
-    <div class="external-card">
-        <div class="external-card-head">
-            <h4 class="external-card-title">{s_title}</h4>
-            <div class="source-badge">Source: {s_source}</div>
-        </div>
-        <p class="external-card-desc">{s_desc}</p>
+    # Build access fragment independently so it is fully dedented
+    if result.website or result.open_access is not None:
+        if result.open_access:
+            # Polished emerald badge for Open Access
+            oa_color = theme["secondary"]
+            access_inside = textwrap.dedent(f"""
+                <div class="oa-badge" style="
+                    font-size: 0.875rem;
+                    font-weight: 600;
+                    display: inline-block;
+                    padding: 0.25rem 0.6rem;
+                    border-radius: 6px;
+                    background: rgba(47, 118, 85, 0.15);
+                    border: 1px solid rgba(47, 118, 85, 0.35);
+                    color: {oa_color};
+                ">
+                    {oa_label}
+                </div>
+            """).strip()
+        else:
+            # Readable, visually polished Subscription text
+            oa_color = theme["text_secondary"]
+            access_inside = textwrap.dedent(f"""
+                <div class="oa-badge" style="
+                    font-size: 0.875rem;
+                    font-weight: 500;
+                    color: {oa_color};
+                ">
+                    {oa_label}
+                </div>
+            """).strip()
+    else:
+        access_inside = ""
 
-        <div class="external-card-meta">
-            <span class="meta-label">Publisher:</span>
-            <span class="meta-value">{s_publisher}</span>
-            <span class="meta-label">ISSN:</span>
-            <span class="meta-value">{s_issn}</span>
-            <span class="meta-label">Subjects:</span>
-            <span class="meta-value">{s_subjects}</span>
-        </div>
+    ext_card_html = textwrap.dedent(f"""
+        <div class="external-card">
+            <div class="external-card-head">
+                <h4 class="external-card-title">{s_title}</h4>
+                <div class="source-badge">Source: {s_source}</div>
+            </div>
+            <p class="external-card-desc">{s_desc}</p>
 
-        {website_block}
+            <div class="external-card-meta">
+                <span class="meta-label">Publisher:</span>
+                <span class="meta-value">{s_publisher}</span>
+                <span class="meta-label">ISSN:</span>
+                <span class="meta-value">{s_issn}</span>
+                <span class="meta-label">Subjects:</span>
+                <span class="meta-value">{s_subjects}</span>
+            </div>
 
-        <div class="oa-badge" style="color: {oa_color};">
-            {oa_label}
+            {website_block}
+
+            {access_inside}
         </div>
-    </div>
-    """, unsafe_allow_html=True)
+    """)
+    st.html(ext_card_html)
+    if website_url:
+        st.link_button("Website", website_url, type="tertiary")
 
 
 def show_search_history():
@@ -1789,7 +2155,7 @@ def show_research_paper_upload(journal_df: Optional[pd.DataFrame]):
                                 title=query_dict["title"],
                                 abstract=query_dict["abstract"],
                                 keywords=query_dict["keywords"],
-                                subjects=None,
+                                subjects=query_dict.get("subjects"),
                                 config=RecommendationConfig(
                                     n_recommendations=10,
                                     similarity_threshold=MIN_SIMILARITY_THRESHOLD,
@@ -1797,6 +2163,35 @@ def show_research_paper_upload(journal_df: Optional[pd.DataFrame]):
                             )
 
                         st.session_state.upload_recommendations = results
+
+                        # Groq AI-assisted reranking of TF-IDF candidates
+                        try:
+                            groq = get_groq_service()
+                            if groq.client:
+                                with st.spinner("Applying AI-assisted journal reranking..."):
+                                    text = st.session_state.upload_text or ""
+                                    if text:
+                                        paper_profile = groq.analyze_paper(text)
+                                        candidates = [dataclasses.asdict(r) for r in results]
+                                        reranked = groq.rerank_journals(
+                                            paper_profile, candidates
+                                        )
+                                        # Re-sort results by Groq score where available,
+                                        # falling back to TF-IDF similarity; sort purely
+                                        # by the actual returned score descending
+                                        def _sort_key(item):
+                                            rec, cand = item
+                                            gs = cand.get("groq_score")
+                                            if gs is not None:
+                                                return float(gs)
+                                            return rec.similarity_score
+                                        paired = list(zip(results, reranked))
+                                        paired.sort(key=_sort_key, reverse=True)
+                                        results = [rec for rec, _ in paired]
+                                        st.session_state.upload_recommendations = results
+                        except Exception:
+                            # Groq reranking is best-effort; TF-IDF results stand alone
+                            pass
 
                         # Add to history
                         add_to_history(query_dict, results)

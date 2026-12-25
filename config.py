@@ -97,10 +97,33 @@ APP_TITLE = "SUKUNA AI"
 APP_TAGLINE = "Find Your Research. Find Your Journal."
 APP_ICON = "📚"
 
-# Color theme (Deep Ocean & Gold — premium academic palette)
-# Deep ocean navigation/header (#092D3B), teal-blue secondary (#145064),
-# premium gold accents (#D1A64A), mist (#E9F0ED), off-white (#FAFCF9).
+# Color theme (Obsidian Emerald + Gold — dark premium academic palette)
+# Dark Obsidian background (#171A18), deep green surfaces (#2B342D / #343D35),
+# premium gold primary (#C9A86A), emerald secondary (#2F7655), copper accent (#8F492F).
+# This is the default theme for new sessions.
 THEME = {
+    "background": "#171A18",
+    "surface": "#2B342D",
+    "surface_light": "#343D35",
+    "primary": "#C9A86A",
+    "primary_light": "#D9B98A",
+    "secondary": "#2F7655",
+    "text_primary": "#F3EBDD",
+    "text_secondary": "#BDB5A6",
+    "text_muted": "#A7B99B",
+    "accent": "#8F492F",
+    "accent_text": "#8F492F",
+    "success": "#2F7655",
+    "warning": "#C9A86A",
+    "error": "#C4452A",
+    "border": "#50574C",
+    "sidebar": "#202622",
+    "hero_bg": "#171A18",
+}
+
+# Light theme variant (Obsidian Emerald + Gold — light counterpart).
+# Used when the user switches to Light Mode via the sidebar toggle.
+LIGHT_THEME = {
     "background": "#FAFCF9",
     "surface": "#E9F0ED",
     "surface_light": "#FFFFFF",
@@ -111,11 +134,21 @@ THEME = {
     "text_secondary": "#145064",
     "text_muted": "#4E6877",
     "accent": "#D1A64A",
+    "accent_text": "#765719",
     "success": "#145064",
     "warning": "#D1A64A",
     "error": "#C4452A",
     "border": "#6B8090",
+    "sidebar": "#FFFFFF",
+    "hero_bg": "#092D3B",
 }
+
+
+def get_theme(name: str = "dark") -> dict:
+    """Return the theme color dict for the given name ('dark' or 'light')."""
+    if name == "light":
+        return LIGHT_THEME
+    return THEME
 
 # Database configuration
 DB_PATH = BASE_DIR / "data" / "search_history.db"
@@ -163,6 +196,15 @@ CROSSREF_CACHE_TTL = 3600  # seconds (1 hour)
 
 # General API configuration
 API_MAX_RETRIES = 2
+
+# Groq API configuration (AI-assisted research paper analysis + journal reranking)
+# API key loaded from environment / Streamlit Secrets (never hardcoded or logged).
+GROQ_API_KEY = get_env("GROQ_API_KEY")
+GROQ_MODEL = get_env("GROQ_MODEL", "openai/gpt-oss-120b")
+GROQ_MODEL_FALLBACK = get_env("GROQ_MODEL_FALLBACK", "openai/gpt-oss-20b")
+GROQ_REQUEST_TIMEOUT = 60  # seconds
+GROQ_MAX_TOKENS = 4096
+GROQ_TEMPERATURE = 0.2
 API_CACHE_DIR = DATA_DIR / "api_cache"
 
 # Ensure directories exist

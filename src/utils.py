@@ -9,10 +9,11 @@ import os
 import sys
 import re
 import html
+import textwrap
 import streamlit as st
 from pathlib import Path
 import base64
-from typing import Tuple
+from typing import Tuple, Any, Dict, List, Optional
 
 sys.path.insert(0, os.path.dirname(Path(__file__).parent))
 
@@ -134,19 +135,23 @@ def format_similarity_score(score: float, labels: Dict = None) -> str:
                 r, g, b = _hex_to_rgb(THEME_COLORS["secondary"])
             color = f"rgba({r}, {g}, {b}, 0.2)"
 
-            return f"<span style='color: {THEME_COLORS['primary']};' " \
-                   f"title='Similarity {score:.2f} ({label})' " \
-                   f"style='background: {color}; padding: 2px 6px; " \
-                   f"border-radius: 3px; font-weight: bold;'>{label}</span> " \
+            return f"<span style='color: {THEME_COLORS['primary']}; background: {color}; padding: 2px 6px; border-radius: 3px; font-weight: bold;' " \
+                   f"title='Similarity {score:.2f} ({label})'>{label}</span> " \
                    f"{score:.2f}"
 
     return f"{score:.2f}"
 
 
 def get_theme_colors() -> Dict[str, str]:
-    """Return the current theme colors."""
-    from config import THEME as THEME_COLORS
-    return THEME_COLORS
+    """Return the current theme colors, respecting the user's theme choice.
+
+    Defaults to the dark Obsidian Emerald + Gold theme for new sessions. The
+    choice is persisted in st.session_state["theme"] ("dark" or "light") and
+    applied across reruns and page navigation.
+    """
+    from config import THEME, LIGHT_THEME
+    theme_name = st.session_state.get("theme", "dark")
+    return LIGHT_THEME if theme_name == "light" else THEME
 
 
 def safe_query_params() -> Dict[str, str]:
@@ -195,18 +200,38 @@ def truncate_text(text: str, max_chars: int = 200) -> str:
     return text[:max_chars] + "..."
 
 
-def html_escape(value: Any) -> str:
-    """Escape a value for safe interpolation into HTML rendered with
-    unsafe_allow_html=True. Returns empty string for None.
+def strip_html(value: Any) -> str:
+    """Strip HTML tags from a value so markup renders as plain text instead
+    of visible raw source. Returns empty string for None or empty input.
+    Only real tag-like constructs (<tag ...>) are removed; literal '<' or '>'
+    characters that are not part of a tag are preserved and later escaped by
+    html_escape(), so no information is lost and no unsafe HTML is injected.
     """
     if value is None:
         return ""
-    return html.escape(str(value), quote=True)
+    text = str(value)
+    # Remove HTML tags (including comments and CDATA-like constructs)
+    text = re.sub(r"<[^>]*>", "", text)
+    # Collapse whitespace left behind by removed tags
+    text = re.sub(r"\s+", " ", text).strip()
+    return text
 
 
-def safe_href(value: Any) -> str:
-    """Return a URL safe to place in an href attribute.
-    Blocks javascript:/data: schemes which are the main XSS vectors in links.
+def html_escape(value: Any) -> str:
+    """Escape a value for safe interpolation into HTML rendered with
+    unsafe_allow_html=True. Returns empty string for None.
+    HTML tags are stripped first so any markup already present in the data
+    does not display as raw visible text.
+    """
+    if value is None:
+        return ""
+    return html.escape(strip_html(str(value)), quote=True)
+
+
+def normalize_url(value: Any) -> str:
+    """Normalize a URL: strip, add https:// scheme if missing, validate.
+
+    Returns empty string for missing/invalid URLs. Only http(s) URLs allowed.
     """
     if not value:
         return ""
@@ -214,9 +239,32 @@ def safe_href(value: Any) -> str:
     if not text:
         return ""
     lowered = text.lower()
-    if lowered.startswith("javascript:") or lowered.startswith("data:"):
+    if lowered.startswith("javascript:") or lowered.startswith("data:") or lowered.startswith("vbscript:"):
         return ""
-    return html.escape(text, quote=True)
+    # Add scheme if missing
+    if not lowered.startswith("http://") and not lowered.startswith("https://"):
+        if "://" in text or text.startswith("//"):
+            return ""
+        text = "https://" + text.lstrip("/")
+        lowered = text.lower()
+    try:
+        from urllib.parse import urlparse
+        parsed = urlparse(text)
+        if parsed.scheme not in ("http", "https") or not parsed.netloc:
+            return ""
+    except Exception:
+        return ""
+    return text
+
+
+def safe_href(value: Any) -> str:
+    """Return a URL safe to place in an href attribute.
+    Normalizes missing scheme, blocks dangerous schemes, escapes for HTML.
+    """
+    normalized = normalize_url(value)
+    if not normalized:
+        return ""
+    return html.escape(normalized, quote=True)
 
 
 def display_journal_card(
@@ -247,88 +295,109 @@ def display_journal_card(
     s_subjects = html_escape(format_subjects(result.subjects))
     s_website = safe_href(result.website)
 
-    st.markdown(f"""
-    <div style="
-        background: {THEME['surface']};
-        border: 1px solid {THEME['border']};
-        border-radius: 8px;
-        padding: 1rem;
-        margin: 0.5rem 0;
-        height: 100%;
-        transition: all 0.2s ease;
-    ">
-        <div style="display: flex; justify-content: space-between; align-items: start;">
-            <div>
-                <h4 style="
-                    color: {THEME['text_primary']};
-                    font-size: 1rem;
+    # Build optional fragments independently so they are fully dedented
+    website_url = normalize_url(result.website) if show_website else ""
+    website_fragment = ""  # rendered via native st.link_button below for reliable navigation
+
+    access_fragment = ""
+    if result.website or result.open_access is not None:
+        access_label = "Open Access" if result.open_access else "Subscription"
+        if result.open_access:
+            # Polished emerald badge for Open Access
+            access_color = THEME['secondary']
+            access_fragment = textwrap.dedent(f"""
+                <div style="
+                    margin-top: 0.5rem;
+                    font-size: 0.875rem;
                     font-weight: 600;
-                    margin: 0 0 0.5rem 0;
+                    display: inline-block;
+                    padding: 0.25rem 0.6rem;
+                    border-radius: 6px;
+                    background: rgba(47, 118, 85, 0.15);
+                    border: 1px solid rgba(47, 118, 85, 0.35);
+                    color: {access_color};
+                ">
+                    {access_label}
+                </div>
+            """).strip()
+        else:
+            # Readable, visually polished Subscription text
+            access_color = THEME['text_secondary']
+            access_fragment = textwrap.dedent(f"""
+                <div style="
+                    margin-top: 0.5rem;
+                    font-size: 0.875rem;
+                    font-weight: 500;
+                    color: {access_color};
+                ">
+                    {access_label}
+                </div>
+            """).strip()
+
+    card_html = textwrap.dedent(f"""
+        <div style="
+            background: {THEME['surface']};
+            border: 1px solid {THEME['border']};
+            border-radius: 8px;
+            padding: 1rem;
+            margin: 0.5rem 0;
+            height: 100%;
+            transition: all 0.2s ease;
+        ">
+            <div style="display: flex; justify-content: space-between; align-items: start;">
+                <div>
+                    <h4 style="
+                        color: {THEME['text_primary']};
+                        font-size: 1rem;
+                        font-weight: 600;
+                        margin: 0 0 0.5rem 0;
+                        min-height: 2.5rem;
+                    ">
+                        {s_title}
+                    </h4>
+                    <p style="
+                        color: {THEME['text_muted']};
+                        font-size: 0.85rem;
+                        margin: 0;
+                        line-height: 1.4;
+                    ">
+                        {s_desc}
+                    </p>
+                </div>
+                <div style="
+                    text-align: right;
+                    width: 60px;
                     min-height: 2.5rem;
+                    display: flex;
+                    flex-direction: column;
+                    justify-content: center;
                 ">
-                    {s_title}
-                </h4>
-                <p style="
-                    color: {THEME['text_muted']};
-                    font-size: 0.85rem;
-                    margin: 0;
-                    line-height: 1.4;
-                ">
-                    {s_desc}
-                </p>
+                    {similarity_text}
+                </div>
             </div>
+
             <div style="
-                text-align: right;
-                width: 60px;
-                min-height: 2.5rem;
-                display: flex;
-                flex-direction: column;
-                justify-content: center;
+                margin-top: 0.5rem;
+                padding-top: 0.5rem;
+                border-top: 1px solid {THEME['border']};
+                font-size: 0.8rem;
             ">
-                {similarity_text}
+                <span style="color: {THEME['text_secondary']};">Publisher:</span>
+                <span style="color: {THEME['text_primary']}; font-weight: 500;">{s_publisher}</span><br>
+                <span style="color: {THEME['text_secondary']};">ISSN:</span>
+                <span style="color: {THEME['text_primary']};">{s_issn}</span><br>
+                <span style="color: {THEME['text_secondary']};">Subjects:</span>
+                <span style="color: {THEME['text_primary']};">{s_subjects}</span>
             </div>
-        </div>
 
-        <div style="
-            margin-top: 0.5rem;
-            padding-top: 0.5rem;
-            border-top: 1px solid {THEME['border']};
-            font-size: 0.8rem;
-        ">
-            <span style="color: {THEME['text_secondary']};">Publisher:</span>
-            <span style="color: {THEME['text_primary']}; font-weight: 500;">{s_publisher}</span><br>
-            <span style="color: {THEME['text_secondary']};">ISSN:</span>
-            <span style="color: {THEME['text_primary']};">{s_issn}</span><br>
-            <span style="color: {THEME['text_secondary']};">Subjects:</span>
-            <span style="color: {THEME['text_primary']};">{s_subjects}</span>
-        </div>
+            {website_fragment}
 
-        {f"""
-        <div style="
-            margin-top: 0.5rem;
-            padding-top: 0.5rem;
-            border-top: 1px solid {THEME['border']};
-            font-size: 0.75rem;
-        ">
-            <a href="{s_website}" target="_blank" style="
-                color: {THEME['primary']};
-                text-decoration: underline;
-                font-size: 0.75rem;
-            ">Website</a>
-        """ if show_website and s_website else ""}
-
-        {f"""
-        <div style="
-            margin-top: 0.5rem;
-            font-size: 0.75rem;
-        ">
-            <span style="color: {THEME['primary'] if result.open_access else THEME['text_secondary']};">
-                {'Open Access' if result.open_access else 'Subscription'}
-            </span>
+            {access_fragment}
         </div>
-        """ if result.website or result.open_access is not None else ""}
-    </div>
-    """, unsafe_allow_html=True)
+    """)
+    st.html(card_html)
+    if website_url:
+        st.link_button("Website", website_url, type="tertiary")
 
 
 def init_session_state():
@@ -347,6 +416,9 @@ def init_session_state():
 
     if "show_about" not in st.session_state:
         st.session_state.show_about = False
+
+    if "theme" not in st.session_state:
+        st.session_state.theme = "dark"
 
 
 def add_to_history(query_dict: Dict[str, Any], results: List[RecommendationResult]):

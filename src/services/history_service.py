@@ -228,12 +228,18 @@ class HistoryService:
                     else {"raw": entry["query_data"]}
                 )
 
-                # Count results for this entry
+                # Fetch the stored result summaries for this entry so the
+                # history page can render the recommended-journal list.
                 cursor.execute(
-                    """SELECT COUNT(*) FROM result_summaries WHERE history_id = ?""",
+                    """SELECT rank, journal_title, similarity_score,
+                              issn, publisher
+                       FROM result_summaries
+                       WHERE history_id = ?
+                       ORDER BY rank ASC""",
                     (entry["id"],)
                 )
-                entry["actual_results_count"] = cursor.fetchone()[0]
+                entry["results"] = [dict(row) for row in cursor.fetchall()]
+                entry["actual_results_count"] = len(entry["results"])
 
                 entries.append(entry)
 
